@@ -682,7 +682,7 @@ describe('2. Apigee AI Gateway - Live Vertex AI (Gemini)', { concurrency: 1 }, (
     // There is no Claude-specific route any more. Anthropic models use the same
     // surface and the same Gemini `contents` body as every other model; the
     // gateway converts the request and the response.
-    const localClaudeUrl = `${vertexBaseUrl}/models/claude-opus-5-5:generateContent`;
+    const localClaudeUrl = `${vertexBaseUrl}/models/claude-haiku-5-5:generateContent`;
     const res = await fetchWithRetry(localClaudeUrl, {
       method: 'POST',
       headers: {
@@ -870,7 +870,7 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
     assert.ok(data.candidates && data.candidates.length > 0);
   });
 
-  it('🧠 Scenario: Coding prompt auto-routes to Claude Opus 5.5 on Vertex (anthropic / high cost tier)', async () => {
+  it('🧠 Scenario: Coding prompt auto-routes to Gemini 4 Argon on Vertex (google / high cost tier)', async () => {
     const res = await fetchWithRetry(getAutoUrl(), {
       method: 'POST',
       headers: {
@@ -890,8 +890,8 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
 
     assert.strictEqual(res.status, 200, `Expected 200 OK, got ${res.status}`);
     assert.strictEqual(res.headers.get('x-auto-routed'), 'true');
-    assert.strictEqual(res.headers.get('x-gateway-model'), 'claude-opus-5-5');
-    assert.strictEqual(res.headers.get('x-gateway-provider'), 'anthropic');
+    assert.strictEqual(res.headers.get('x-gateway-model'), 'gemini-4-argon');
+    assert.strictEqual(res.headers.get('x-gateway-provider'), 'google');
     assert.strictEqual(res.headers.get('x-gateway-cost-tier'), 'high');
 
     const data = await res.json();
@@ -921,6 +921,38 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
     assert.strictEqual(res.status, 200, `Expected 200 OK with Bearer JWT identity, got ${res.status}`);
     assert.strictEqual(res.headers.get('x-auto-routed'), 'true');
     assert.ok(res.headers.get('x-gateway-cost-usd'), 'Cost USD header should be present');
+  });
+
+  it('🌊 1.6 SSE Streaming: Gemini, Anthropic Claude, and /auto stream progressive chunks + gateway-telemetry frame', async () => {
+    for (const [label, pathUrl, expectedProvider] of [
+      ['Gemini Flash Lite SSE', `${vertexBaseUrl}/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, 'google'],
+      ['Claude Haiku 5.5 SSE', `${vertexBaseUrl}/models/claude-haiku-5-5:streamGenerateContent?alt=sse`, 'anthropic'],
+      ['Auto Router SSE', `${vertexBaseUrl}/auto:streamGenerateContent?alt=sse`, 'google'],
+    ]) {
+      const res = await fetchWithRetry(pathUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-apikey': ADMIN_KEY,
+          'Authorization': `Bearer ${IDENTITY_JWT}`,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'Reply in 4 words: What is Apigee?' }] }],
+          generationConfig: { maxOutputTokens: 32 },
+        }),
+      });
+      assert.strictEqual(res.status, 200, `${label}: expected 200 OK, got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /text\/event-stream/i, `${label}: expected text/event-stream`);
+      const body = await res.text();
+      assert.match(body, /data:\s*\{"candidates":/, `${label}: expected Gemini-format SSE candidates chunk`);
+      assert.match(body, /event:\s*gateway-telemetry/, `${label}: expected trailing gateway-telemetry SSE event`);
+      const telemetryMatch = body.match(/data:\s*(\{"gatewayTelemetry":[\s\S]*?\})\s*(?:\r?\n|$)/);
+      assert.ok(telemetryMatch, `${label}: expected gatewayTelemetry JSON frame`);
+      const gt = JSON.parse(telemetryMatch[1]).gatewayTelemetry;
+      assert.strictEqual(gt.provider, expectedProvider, `${label}: expected provider ${expectedProvider}`);
+      assert.ok(Number(gt.totalTokens) > 0, `${label}: expected totalTokens > 0, got ${gt.totalTokens}`);
+      assert.ok(Number(gt.costUsd) > 0, `${label}: expected costUsd > 0, got ${gt.costUsd}`);
+    }
   });
 });
 

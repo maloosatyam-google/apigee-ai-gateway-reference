@@ -14,8 +14,17 @@
     <Value>false</Value>
   </AssignVariable>
   <AssignVariable>
-    <Name>target.url</Name>
-    <Template>https://aiplatform.googleapis.com/v1/projects/{flow.projectId}/locations/{flow.location}/publishers/google/models/{flow.target_model}:generateContent</Template>
+    <Name>target.copy.queryparams</Name>
+    <Value>false</Value>
   </AssignVariable>
+  <AssignVariable>
+    <Name>target.url</Name>
+    <Template>https://aiplatform.googleapis.com/v1/projects/{flow.projectId}/locations/{flow.location}/publishers/google/models/{flow.target_model}:{flow.gemini_method}</Template>
+  </AssignVariable>
+  <Set>
+    <Headers>
+      <Header name="Accept-Encoding">identity</Header>
+    </Headers>
+  </Set>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
 </AssignMessage>

@@ -242,20 +242,20 @@ export const ToolsAnalytics: React.FC<ToolsAnalyticsProps> = ({
             <div className="border-b-2 border-cyan-500 inline-flex items-center gap-2 pb-1 font-bold text-sm text-slate-900">
               <span>
                 {viewMode === 'user'
-                  ? sp({ technical: 'Tools Gateway (My Calls)', finance: 'My business tools', ai_coe: 'My tool usage' })
-                  : sp({ technical: 'Tools Gateway', finance: 'Business tools used', ai_coe: 'Tool adoption' })}
+                  ? sp({ technical: 'MCP Tools (My Calls)', finance: 'My business tools', ai_coe: 'My tool usage' })
+                  : sp({ technical: 'MCP Tools', finance: 'Business tools used', ai_coe: 'Tool adoption' })}
               </span>
               <span
                 title={
                   viewMode === 'user'
                     ? sp({
-                        technical: 'My own MCP calls through the Tools Gateway with my key, and the verdict the gateway returned on each.',
+                        technical: 'My own MCP calls with my key, and the verdict returned on each.',
                         finance: 'Which business tools I have used, and how often.',
                         ai_coe: 'Which business tools I have used, and whether any of my attempts were blocked.',
                       })
                     : sp({
                         technical:
-                          'MCP traffic through the Tools Gateway proxies: calls per MCP server, tool and caller, and the gateway verdict. 401 is an API key or product entitlement failure, 400 a method not on the allow-list or a schema violation, 429 the tool quota, 5xx the MCP backend. The call logs show the JSON-RPC request and which policy faulted.',
+                          'MCP traffic across tool proxies: calls per MCP server, tool and caller, and the verdict. 401 is an API key or product entitlement failure, 400 a method not on the allow-list or a schema violation, 429 the tool quota, 5xx the MCP backend. The call logs show the JSON-RPC request and which policy faulted.',
                         finance:
                           'Which business tools were used, by whom, and how often. Blocked uses never reach the underlying system, so this also shows how much unapproved use was stopped at the gateway.',
                         ai_coe:

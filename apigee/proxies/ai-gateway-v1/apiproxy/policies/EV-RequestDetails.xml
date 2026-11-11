@@ -7,7 +7,9 @@
     <Pattern ignoreCase="true">/models/{model}:streamGenerateContent</Pattern>
     <Pattern ignoreCase="true">/models/{model}</Pattern>
     <Pattern ignoreCase="true">/v1/projects/*/locations/*/publishers/google/models/{model}:generateContent</Pattern>
+    <Pattern ignoreCase="true">/v1/projects/*/locations/*/publishers/google/models/{model}:streamGenerateContent</Pattern>
     <Pattern ignoreCase="true">/v1/projects/*/locations/*/publishers/anthropic/models/{model}:rawPredict</Pattern>
+    <Pattern ignoreCase="true">/v1/projects/*/locations/*/publishers/anthropic/models/{model}:streamRawPredict</Pattern>
   </URIPath>
   <JSONPayload>
     <Variable name="payloadModel">

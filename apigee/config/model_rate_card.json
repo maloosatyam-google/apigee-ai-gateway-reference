@@ -27,9 +27,15 @@
     "  https://ai.google.dev/gemini-api/docs/pricing",
     "gemini-3.6-flash, gemini-3.8-flash and gemini-3.7-flash step up to 1.50 / 7.50 (tier high) on 2027-01-01: update then.",
     "Retired 2026-10 (2): gemini-3.5-flash (deprecated 2026-10-08) -> gemini-3.6-flash; claude-haiku-4-5 -> claude-haiku-5-5;",
-    "claude-opus-4-5 -> claude-opus-5-5. Retired keys stay priced for historical analytics.",
-    "claude-haiku-5-5 is 0.10 / 0.50 for prompts <= 100K tokens (0.50 / 2.50 above). Claude 5.5 is served on the global endpoint."
+    "claude-opus-4-5 -> claude-opus-5-5 -> gemini-4-argon (Claude Opus 5.5 replaced due to Vertex latency/timeouts). Retired keys stay priced for historical analytics.",
+    "claude-haiku-5-5 is 0.10 / 0.50 for prompts <= 100K tokens (0.50 / 2.50 above). gemini-4-argon is 2.00 / 10.00 (introductory through 2026-11-30; 4.00 / 20.00 from 2026-12-01)."
   ],
+  "gemini-4-argon": {
+    "input": 2.0,
+    "output": 10.0,
+    "provider": "google",
+    "tier": "high"
+  },
   "gemini-3.5-flash-lite": {
     "input": 0.3,
     "output": 2.5,

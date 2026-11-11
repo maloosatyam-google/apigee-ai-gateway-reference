@@ -11,18 +11,21 @@ export interface GenerateContentResult {
 }
 
 // The gateway exposes a single surface for every model and provider:
-//   /ai/v1/auto                              -> intelligent auto-routing
-//   /ai/v1/models/{model}:generateContent    -> direct model execution
+//   /ai/v1/auto                                               -> intelligent auto-routing
+//   /ai/v1/auto:streamGenerateContent?alt=sse                 -> streaming auto-routing (SSE)
+//   /ai/v1/models/{model}:generateContent                     -> direct model execution
+//   /ai/v1/models/{model}:streamGenerateContent?alt=sse       -> direct model SSE streaming
 // Anthropic models are reached through the same path; the gateway translates
 // the request and the response, so callers never speak the Anthropic wire format.
 export function getGatewayTargetUrl(settings: GatewaySettings, modelOverride?: string): string {
   const envInfo = getEnvironment(settings.environment);
   const targetModel = modelOverride || settings.model || 'auto';
   const base = envInfo.upstreamUrl || AI_BASE_PROD;
+  const useStream = settings.stream !== false && !settings.useCache;
   if (targetModel === 'auto') {
-    return `${base}/auto`;
+    return useStream ? `${base}/auto:streamGenerateContent?alt=sse` : `${base}/auto`;
   }
-  return `${base}/models/${targetModel}:generateContent`;
+  return `${base}/models/${targetModel}:${useStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
 }
 
 /**
@@ -37,6 +40,10 @@ export interface PromptRequestOptions {
   stateless?: boolean;
   /** generationConfig.maxOutputTokens (mapped to Anthropic max_tokens by ClaudeRequestPrep). */
   maxOutputTokens?: number;
+  /** Override SSE streaming for this single request. */
+  stream?: boolean;
+  /** Progressive callback invoked with accumulated text as each SSE chunk arrives. */
+  onStreamChunk?: (textSoFar: string) => void;
 }
 
 // `x-gateway-category` carries the router's raw verdict, which is a lowercase
@@ -90,10 +97,11 @@ export async function sendPromptToApigee(
   // is no provider-specific endpoint or wire format to special-case here.
   const targetModel = settings.model || 'gemini-3.5-flash-lite';
   const isAuto = settings.model === 'auto';
+  const useStream = (requestOptions.stream ?? (settings.stream !== false)) && !settings.useCache;
 
   const endpointUrl = isAuto
-    ? `${baseUrl}/auto`
-    : `${baseUrl}/models/${targetModel}:generateContent`;
+    ? (useStream ? `${baseUrl}/auto:streamGenerateContent?alt=sse` : `${baseUrl}/auto`)
+    : `${baseUrl}/models/${targetModel}:${useStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
 
   // Canonical request body: the Vertex AI generateContent `contents` shape.
   // For Anthropic models the gateway converts this to the Claude messages
@@ -208,11 +216,161 @@ export async function sendPromptToApigee(
       headersReceived[key.toLowerCase()] = val;
     });
 
-    const responseText = await res.text();
-    try {
-      rawResponseBody = JSON.parse(responseText);
-    } catch {
-      rawResponseBody = { raw: responseText };
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const isSseResponse = res.ok && contentType.includes('text/event-stream');
+
+    let streamedAssistantText = '';
+    if (isSseResponse && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let lastUsageMetadata: any = undefined;
+      let lastModelVersion: string | undefined = undefined;
+      let finishReason = 'STOP';
+      let sseFault: any = undefined;
+
+      const processLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) return;
+        const payloadStr = trimmed.slice(5).trim();
+        if (!payloadStr || payloadStr === '[DONE]') return;
+        let parsed: any;
+        try {
+          parsed = JSON.parse(payloadStr);
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object') return;
+
+        if (parsed.fault || parsed.error) {
+          sseFault = parsed.fault || parsed.error;
+          return;
+        }
+
+        if (parsed.gatewayTelemetry && typeof parsed.gatewayTelemetry === 'object') {
+          const gt = parsed.gatewayTelemetry;
+          const setHeaderIf = (hKey: string, val: any) => {
+            if (val !== undefined && val !== null && String(val) !== '') {
+              headersReceived[hKey] = String(val);
+            }
+          };
+          setHeaderIf('x-gateway-model', gt.model);
+          setHeaderIf('x-gateway-provider', gt.provider);
+          setHeaderIf('x-auto-routed', gt.autoRouted);
+          setHeaderIf('x-gateway-category', gt.routerCategory);
+          setHeaderIf('x-gateway-router-category', gt.routerCategory);
+          setHeaderIf('x-gateway-router-engine', gt.routerEngine);
+          setHeaderIf('x-gateway-router-confidence', gt.routerConfidence);
+          setHeaderIf('x-gateway-cost-usd', gt.costUsd);
+          setHeaderIf('x-gateway-cost-tier', gt.costTier);
+          setHeaderIf('x-gateway-cost-source', gt.costSource);
+          setHeaderIf('x-gateway-prompt-tokens', gt.promptTokens);
+          setHeaderIf('x-gateway-completion-tokens', gt.candidatesTokens);
+          setHeaderIf('x-gateway-total-tokens', gt.totalTokens);
+          setHeaderIf('x-gateway-token-quota-used', gt.tokenQuotaUsed);
+          setHeaderIf('x-gateway-token-quota-limit', gt.tokenQuotaLimit);
+          setHeaderIf('x-gateway-token-quota-used-pct', gt.tokenQuotaUsedPct);
+          setHeaderIf('x-gateway-token-quota-threshold-pct', gt.tokenQuotaThresholdPct);
+          setHeaderIf('x-gateway-token-quota-status', gt.tokenQuotaStatus);
+          setHeaderIf('x-gateway-token-quota-warning', gt.tokenQuotaWarning);
+          setHeaderIf('x-gateway-budget-status', gt.budgetStatus);
+          setHeaderIf('x-gateway-budget-used-usd', gt.budgetUsedUsd);
+          setHeaderIf('x-gateway-budget-limit-usd', gt.budgetLimitUsd);
+          setHeaderIf('x-gateway-prepaid-balance', gt.prepaidBalance);
+          setHeaderIf('x-gateway-prepaid-currency', gt.prepaidCurrency);
+          setHeaderIf('x-gateway-balance-remaining', gt.balanceRemaining);
+          return;
+        }
+
+        if (parsed.modelVersion) {
+          lastModelVersion = String(parsed.modelVersion);
+        }
+        if (parsed.usageMetadata) {
+          lastUsageMetadata = { ...(lastUsageMetadata || {}), ...parsed.usageMetadata };
+        }
+
+        // Gemini SSE format
+        if (Array.isArray(parsed.candidates) && parsed.candidates.length > 0) {
+          const cand = parsed.candidates[0] || {};
+          if (cand.finishReason) finishReason = cand.finishReason;
+          const parts = cand.content?.parts;
+          if (Array.isArray(parts)) {
+            let delta = '';
+            for (const p of parts) {
+              if (p && typeof p.text === 'string' && !p.thought) {
+                delta += p.text;
+              }
+            }
+            if (delta) {
+              streamedAssistantText += delta;
+              requestOptions.onStreamChunk?.(streamedAssistantText);
+            }
+          }
+        }
+        // Raw Anthropic SSE fallback (message_start / content_block_delta / message_delta)
+        else if (parsed.type === 'message_start' && parsed.message) {
+          if (parsed.message.model) lastModelVersion = String(parsed.message.model);
+          if (parsed.message.usage) {
+            const inTok = parsed.message.usage.input_tokens || 0;
+            const outTok = parsed.message.usage.output_tokens || 0;
+            lastUsageMetadata = {
+              ...(lastUsageMetadata || {}),
+              promptTokenCount: inTok,
+              candidatesTokenCount: outTok,
+              totalTokenCount: inTok + outTok,
+            };
+          }
+        } else if (parsed.type === 'content_block_delta' && parsed.delta?.type === 'text_delta' && parsed.delta.text) {
+          streamedAssistantText += parsed.delta.text;
+          requestOptions.onStreamChunk?.(streamedAssistantText);
+        } else if (parsed.type === 'message_delta' && parsed.usage) {
+          const inTok = parsed.usage.input_tokens ?? lastUsageMetadata?.promptTokenCount ?? 0;
+          const outTok = parsed.usage.output_tokens ?? lastUsageMetadata?.candidatesTokenCount ?? 0;
+          lastUsageMetadata = {
+            ...(lastUsageMetadata || {}),
+            promptTokenCount: inTok,
+            candidatesTokenCount: outTok,
+            totalTokenCount: inTok + outTok,
+          };
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const l of lines) {
+          processLine(l);
+        }
+      }
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+
+      rawResponseBody = {
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: streamedAssistantText }],
+            },
+            finishReason,
+          },
+        ],
+        ...(lastUsageMetadata ? { usageMetadata: lastUsageMetadata } : {}),
+        ...(lastModelVersion ? { modelVersion: lastModelVersion } : {}),
+        ...(sseFault ? { fault: sseFault } : {}),
+        streamed: true,
+      };
+    } else {
+      const responseText = await res.text();
+      try {
+        rawResponseBody = JSON.parse(responseText);
+      } catch {
+        rawResponseBody = { raw: responseText };
+      }
     }
 
     const durationMs = Math.round(performance.now() - startTime);

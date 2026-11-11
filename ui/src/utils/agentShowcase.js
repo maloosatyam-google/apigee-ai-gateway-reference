@@ -135,7 +135,7 @@ export function emptySide(side) {
   return {
     side,
     status: 'idle', // idle | running | done | error
-    label: side === 'governed' ? 'With AI & Tools Governance' : 'Regular Gateway (Without AI governance)',
+    label: side === 'governed' ? 'With AI & Tools Governance' : 'Without AI Governance',
     llm: '',
     mcpServers: [],
     toolsOffered: [],

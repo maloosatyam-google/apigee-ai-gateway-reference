@@ -96,17 +96,17 @@ persona product:
 
 | Router category | Engineering & IT | Analysts & Knowledge Workers | Customer Support & Sales |
 | :--- | :--- | :--- | :--- |
-| `coding` | `claude-opus-5-5` *(anthropic)* | `gemini-3.1-pro-preview` | `claude-haiku-5-5` *(anthropic)* |
+| `coding` | `gemini-4-argon` | `gemini-3.1-pro-preview` | `claude-haiku-5-5` *(anthropic)* |
 | `deep_reasoning` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` |
 | `simple` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
 | `general` | `gemini-3.6-flash` | `gemini-3.6-flash` | `gemini-3.6-flash` |
 
-Only **Engineering & IT** can reach `claude-opus-5-5`. **Analysts & Knowledge Workers**
+Only **Engineering & IT** can reach `gemini-4-argon`. **Analysts & Knowledge Workers**
 tops out at `gemini-3.1-pro-preview`. **Customer Support & Sales** calls only
 `gemini-3.5-flash-lite` / `gemini-3.6-flash` / `claude-haiku-5-5` directly, and on
 `/auto` uses `gemini-3.1-pro-preview` only for questions the router classifies `deep_reasoning`
 (Agent Showcase scenario 8). The key check on `/auto` runs against the `/auto` operation, so the
-product needs no direct Pro operation for this; it can never reach `claude-opus-5-5`.
+product needs no direct Pro operation for this; it can never reach `gemini-4-argon`.
 
 To change the routing map, edit the product, re-run
 `apigee/scripts/provision_unified_credentials.py`, and the new mapping takes effect in ~10s with no
@@ -185,11 +185,11 @@ The inline `count="1000"` / `1` / `minute` values are fallback defaults only; th
 > in PostFlow, so token quotas apply to Claude as well as Gemini.
 >
 > **Current models:** `gemini-3.5-flash-lite` (simple), `gemini-3.6-flash` (general), `gemini-3.8-flash`,
-> `gemini-3.1-pro-preview` (deep reasoning; Gemini 4 Argon is its planned successor), `claude-haiku-5-5`
-> and `claude-opus-5-5` (global endpoint).
+> `gemini-3.1-pro-preview` (deep reasoning), `gemini-4-argon` (coding on Engineering & IT), and `claude-haiku-5-5`
+> (global endpoint).
 >
 > **Retired models:** `gemini-2.5-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.1-flash-lite`,
-> `gemini-3-flash-preview`, `claude-haiku-4-5` and `claude-opus-4-5` are not entitled by any persona
+> `gemini-3-flash-preview`, `claude-opus-5-5`, `claude-haiku-4-5` and `claude-opus-4-5` are not entitled by any persona
 > product; `gemini-2.5-flash` returns **401** at `VA-VerifyAPIKey`. Keep their rate-card,
 > `CalculateCost.js` prefix and analytics-colour entries: `server.js` re-costs historical analytics
 > from the rate card, and removing an entry re-prices past traffic at the `default` rate.
@@ -224,8 +224,7 @@ its whole `operationConfig`.
 > Console (`MonetizationManager`) edits quotas by model, so both configs change together.
 >
 > They are two counters, so a caller can spend the limit on `/auto` **and** again on `/auto:*` in
-> the same window. `/auto:streamGenerateContent` is **not** supported and is refused by
-> `RF-StreamingNotSupported`.
+> the same window. `/auto:*` grants both `/auto:generateContent` and `/auto:streamGenerateContent?alt=sse`.
 
 Enforcement runs in the `LLMTokenLimitFlow` conditional flow, which fires on
 `/models/claude-haiku-5-5:generateContent`, on `flow.model == "claude-haiku-5-5"`, or on the regex
@@ -543,8 +542,8 @@ globs. Each model gets a single gateway-shaped resource:
 
 | Product | Models | Resources | Token quota |
 | :--- | :--- | :--- | :--- |
-| **[Engineering & IT](apigee/products/engineering_and_it.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.1-pro-preview`, `claude-haiku-5-5`, `claude-opus-5-5`, `gemini-3.8-flash` — **7** | 8 `operationConfigs` (`auto` has two) | 10000 / min · `auto` → 100000 / min · `claude-haiku-5-5` → **300 / min** |
-| **[Analysts & Knowledge Workers](apigee/products/analysts_and_knowledge_workers.json)** | `auto`, `gemini-3.1-pro-preview`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash` — **5** (no Opus, no Haiku) | 6 `operationConfigs` (`auto` has two) | 5000 / min · `auto` → 60000 / min |
+| **[Engineering & IT](apigee/products/engineering_and_it.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.1-pro-preview`, `claude-haiku-5-5`, `gemini-4-argon`, `gemini-3.8-flash` — **7** | 8 `operationConfigs` (`auto` has two) | 10000 / min · `auto` → 100000 / min · `claude-haiku-5-5` → **300 / min** |
+| **[Analysts & Knowledge Workers](apigee/products/analysts_and_knowledge_workers.json)** | `auto`, `gemini-3.1-pro-preview`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash` — **5** (no Argon, no Haiku) | 6 `operationConfigs` (`auto` has two) | 5000 / min · `auto` → 60000 / min |
 | **[Customer Support & Sales](apigee/products/customer_support_and_sales.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `claude-haiku-5-5` — **4** | 5 `operationConfigs` (`auto` has two) | 2000 / min · `auto` → 40000 / 2 min · `claude-haiku-5-5` → **300 / min** |
 
 `auto` is granted as **an exact resource plus a verb-suffix resource** in all three persona products, as two
@@ -561,8 +560,7 @@ exact resource. Use `:*` after a model name, not a bare trailing `*`: `/models/g
 also matches `gemini-2.5-flash-lite`, whereas `:*` only absorbs the `:generateContent` /
 `:streamGenerateContent` suffix.
 
-`/auto:generateContent` is entitled and works. `/auto:streamGenerateContent` is **not**
-supported and is refused.
+Both `/auto:generateContent` and `/auto:streamGenerateContent?alt=sse` are entitled by `/auto:*` and supported via Apigee `EventFlow`.
 
 `AutoRoutingFlow` matches `proxy.pathsuffix MatchesPath "/auto*"` or the regex `^/auto.*`, so it
 serves both bare `/auto` (what the UI calls) and `/auto:generateContent`.
@@ -571,9 +569,9 @@ serves both bare `/auto` (what the UI calls) and `/auto:generateContent`.
 
 > [!NOTE]
 > Customer Support & Sales **does** include `claude-haiku-5-5`. It does **not** list
-> `gemini-3.1-pro-preview` or `claude-opus-5-5`, so calls to those models with a Customer
+> `gemini-3.1-pro-preview` or `gemini-4-argon`, so calls to those models with a Customer
 > Support & Sales key are rejected by `VA-VerifyAPIKey`. Analysts & Knowledge Workers grants
-> `gemini-3.1-pro-preview` but neither Claude model; only Engineering & IT grants Opus. All three products use
+> `gemini-3.1-pro-preview` but neither `claude-haiku-5-5` nor `gemini-4-argon`; only Engineering & IT grants Argon. All three products use
 > `llmOperationGroup.operationConfigs[].llmTokenQuota` with exactly one `llmOperation` per config;
 > none uses the classic product `quota` field. The 300 tokens/min `claude-haiku-5-5` demo cap
 > applies in **every** product that grants Haiku (Engineering & IT, Customer Support & Sales).

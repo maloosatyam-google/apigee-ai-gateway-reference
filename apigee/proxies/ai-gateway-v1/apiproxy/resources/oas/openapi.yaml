@@ -43,6 +43,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /auto:streamGenerateContent:
+    post:
+      summary: Intelligent Auto-Routing (SSE Streaming)
+      description: Evaluates prompt heuristics, automatically routes to optimal model/provider, and streams response chunks via Server-Sent Events.
+      operationId: autoStreamGenerateContent
+      parameters:
+        - $ref: '#/components/parameters/UseCacheHeader'
+        - $ref: '#/components/parameters/XUseCacheHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeminiRequest'
+      responses:
+        '200':
+          description: Streaming Server-Sent Events response.
+        '400':
+          description: Bad Request / Validation Failure / Prompt Safety Violation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /auto:
     post:
       summary: Intelligent Auto-Routing

@@ -77,21 +77,21 @@ export function tourCopy(step: TourStep, speaker: Speaker): { title: string; bod
 export const TOUR_STEPS: TourStep[] = [
   {
     id: 'welcome',
-    title: 'Apigee AI Gateway, in about five minutes',
+    title: 'AI & Tools Showcase, in about five minutes',
     body:
       'First I dress the demo in your customer\'s brand. Then real traffic goes through live Apigee proxies: ' +
-      'prompts through the AI Gateway, tool calls through the MCP Gateway, and finally two agents side by side, ' +
+      'prompts in AI Models, tool calls in MCP Tools, and finally two agents side by side, ' +
       'one governed and one not. Nothing here is mocked.',
     note: 'You can leave at any point with Esc, and restart from the Guide me button.',
     businessTitle: 'How your company governs AI, in about five minutes',
     businessBody:
-      'First I dress the demo in your customer\'s brand. Then real questions go to real AI models through the company ' +
-      'gateway, business tools are used through the same gateway, and two AI agents answer side by side: one with ' +
+      'First I dress the demo in your customer\'s brand. Then real questions go to real AI models through company ' +
+      'controls, business tools are used with the same controls, and two AI agents answer side by side: one with ' +
       'controls, one without. Nothing is mocked.',
     // No tab: seen from whichever tab the tour was opened on, so all six speakers.
     lines: {
       platform: {
-        title: 'The AI and MCP Gateways, in about five minutes',
+        title: 'AI Models and MCP Tools, in about five minutes',
         body:
           'Customer theme first, then real traffic through the deployed ai-gateway-v1 and MCP proxies to Vertex AI and ' +
           'the tool backends, then two agents side by side. For each call I will show which policies ran and what they decided.',
@@ -100,35 +100,35 @@ export const TOUR_STEPS: TourStep[] = [
       finance: {
         title: 'Where AI spend is controlled, in five minutes',
         body:
-          'Customer branding first, then real questions to real, paid AI models and business tools through the company ' +
-          'gateway, then two agents side by side. I will show what each one cost and what the gateway saved.',
+          'Customer branding first, then real questions to real, paid AI models and business tools through Apigee, ' +
+          'then two agents side by side. I will show what each one cost and what was saved.',
         note: 'Esc leaves at any point. Guide me restarts from the top.',
       },
       ai_coe: {
         title: 'How AI use is governed, in five minutes',
         body:
-          'Customer branding first, then real questions, tool calls and agents through the company gateway. I will show ' +
+          'Customer branding first, then real questions, tool calls and agents through Apigee. I will show ' +
           'which model was chosen, which tools each team may use and what an ungoverned agent does differently.',
         note: 'Esc leaves at any point. Guide me restarts from the top.',
       },
       eng: {
-        title: 'Building on the AI and MCP Gateways, in five minutes',
+        title: 'Building with AI Models and MCP Tools, in five minutes',
         body:
           'Customer theme first, then real calls to one AI endpoint and one MCP endpoint, then two agents side by side. ' +
-          'For each call I will show what the gateway did and the headers and status codes you get back.',
+          'For each call I will show what Apigee did and the headers and status codes you get back.',
         note: 'Esc leaves at any point. Guide me restarts from the top.',
       },
       analysts: {
         title: 'Your AI assistant, safely, in five minutes',
         body:
-          'Customer branding first, then real research questions, data tools and agents through the company gateway. ' +
+          'Customer branding first, then real research questions, data tools and agents with company controls. ' +
           'I will show how your data is protected and why some answers come back instantly.',
         note: 'Esc leaves at any point. Guide me restarts from the top.',
       },
       support: {
         title: 'Fast, safe customer replies, in five minutes',
         body:
-          'Customer branding first, then real questions, business tools and an AI agent through the company gateway. ' +
+          'Customer branding first, then real questions, business tools and an AI agent with company controls. ' +
           'I will show why the replies are safe to send and what happens when a refund is over the limit.',
         note: 'Esc leaves at any point. Guide me restarts from the top.',
       },
@@ -166,7 +166,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'A new customer? Let the agent build the theme',
     body:
       'In Theme Studio, press Request a theme and enter the customer name and website. The theme agent reads the site ' +
-      'and asks Gemini, through this same AI Gateway with Google Search grounding. It picks the logo and full logo, ' +
+      'and asks Gemini, through Apigee with Google Search grounding. It picks the logo and full logo, ' +
       'the header colour (with a white logo on dark headers), the brand colours, the font and the industry.',
     note:
       'The theme is saved to the shared library for every presenter. You can fine-tune it in Theme Studio, ' +
@@ -189,7 +189,7 @@ export const TOUR_STEPS: TourStep[] = [
         title: 'A new customer? Let the agent build the theme',
         body:
           'Request a theme posts the name and website to the theme agent. It scrapes the site CSS, header colour and ' +
-          'logos, then calls Gemini through the AI Gateway with Google Search grounding and writes a validated theme.',
+          'logos, then calls Gemini through Apigee with Google Search grounding and writes a validated theme.',
         note: 'Themes are JSON in Cloud Storage. Edit any field in Theme Studio and press Save.',
       },
     },
@@ -198,8 +198,8 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'theme-industry',
     title: 'The industry changes the story, not just the colours',
     body:
-      'Each theme has an industry. It renames the personas, swaps in industry prompts on the AI Gateway, and selects ' +
-      'the industry tool pack on the MCP Gateway and in the Agent Showcase, for example banking, retail or energy tools.',
+      'Each theme has an industry. It renames the personas, swaps in industry prompts in AI Models, and selects ' +
+      'the industry tool pack in MCP Tools and in the Agent Showcase, for example banking, retail or energy tools.',
     businessBody:
       'Each theme has an industry. It changes the team names, the example questions, and the business tools used later ' +
       'in the demo, so the story matches your customer\'s business.',
@@ -281,39 +281,39 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'auto-coding',
     title: 'Same endpoint, different model',
     body:
-      'Now a coding prompt, to the exact same URL. The Smart Routing card lights up purple ' +
-      'and names Claude Opus, on Vertex, through the same gateway. The reply itself carries ' +
+      'Now a coding prompt, to the exact same URL. The Smart Routing card lights up ' +
+      'and names Gemini 4 Argon, on Vertex, through the same gateway. The reply itself carries ' +
       'the same verdict - a "Routed to" badge under the target URL.',
     target: 'telemetry-model-routing',
     tab: 'ai-gateway',
     action: 'auto-coding',
-    note: 'Switching vendor costs the client nothing: no SDK change, no new credential.',
+    note: 'Switching models costs the client nothing: no SDK change, no new credential.',
     businessTitle: 'Harder work, stronger model',
     businessBody:
-      'Now a coding question, asked the same way. The model card turns purple and shows ' +
-      'Claude Opus, through the same gateway. The reply also shows which model answered.',
-    businessNote: 'Switching AI provider costs your teams nothing: no new tools, no new passwords.',
+      'Now a coding question, asked the same way. The model card shows ' +
+      'Gemini 4 Argon, through the same gateway. The reply also shows which model answered.',
+    businessNote: 'Switching AI models costs your teams nothing: no new tools, no new passwords.',
     lines: {
       eng: {
         title: 'Same endpoint, different model',
         body:
-          'Now a coding prompt to the same URL, same key. The Smart Routing card turns purple and names Claude Opus ' +
+          'Now a coding prompt to the same URL, same key. The Smart Routing card names Gemini 4 Argon ' +
           'on Vertex; the "Routed to" badge under the target URL shows the same thing from the response headers.',
-        note: 'Different vendor, same request shape: no new SDK and no Anthropic key in your code.',
+        note: 'Different model, same request shape: no SDK change in your code.',
       },
       analysts: {
         title: 'Harder question, stronger model',
         body:
-          'Now a harder, technical question, asked the same way. The model card turns purple and shows Claude Opus. ' +
+          'Now a harder, technical question, asked the same way. The model card shows Gemini 4 Argon. ' +
           'Each reply shows which model answered, so you know what your analysis is based on.',
-        note: 'You keep one place to ask, whichever AI provider answers.',
+        note: 'You keep one place to ask, whichever AI model answers.',
       },
       support: {
         title: 'Harder question, stronger model',
         body:
-          'Now a technical question, asked the same way. The model card turns purple and shows Claude Opus. ' +
+          'Now a technical question, asked the same way. The model card shows Gemini 4 Argon. ' +
           'Harder questions get a stronger model; everyday replies stay on the fast one.',
-        note: 'Same place to ask, same safety checks, whichever AI provider answers.',
+        note: 'Same place to ask, same safety checks, whichever AI model answers.',
       },
     },
   },
@@ -520,12 +520,12 @@ export const TOUR_STEPS: TourStep[] = [
       },
     },
   },
-  // ---- MCP Gateway: tool calls get the same identity, entitlement and quota controls ----
+  // ---- MCP Tools: tool calls get the same identity, entitlement and quota controls ----
   {
     id: 'mcp',
     title: 'The same governance for tools',
     body:
-      'The MCP Gateway runs tool calls, not prompts, through Apigee with the same key, identity and quota checks. ' +
+      'MCP Tools runs tool calls, not prompts, through Apigee with the same key, identity and quota checks. ' +
       'The Tools badge shows the industry pack picked by the customer theme, next to the generic Customer Service, ' +
       'BigQuery and ServiceNow tools.',
     target: 'mcp-header',
@@ -564,12 +564,12 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'mcp-tools',
     title: 'Each persona sees only its own tools',
     body:
-      'This list is the gateway\'s answer to tools/list for the current persona. Apigee filters it by the API product ' +
-      'on the key, so switch persona in Gateway Settings and the list changes.',
+      'This list is Apigee\'s answer to tools/list for the current persona. Apigee filters it by the API product ' +
+      'on the key, so switch persona in Settings and the list changes.',
     note: 'A tool that is not on your product is refused with 401 before the MCP server is reached.',
     businessTitle: 'Each team sees only its own tools',
     businessBody:
-      'This list shows the tools the current team is allowed to use. Switch persona in Gateway Settings and the list ' +
+      'This list shows the tools the current team is allowed to use. Switch persona in Settings and the list ' +
       'changes: support can issue refunds, analysts can read forecasts.',
     businessNote: 'A tool a team is not allowed to use is refused before it reaches the business system.',
     target: 'mcp-tools',
@@ -579,7 +579,7 @@ export const TOUR_STEPS: TourStep[] = [
         title: 'Each key sees only its own tools',
         body:
           'This is tools/list as returned through Apigee: filtered to the tools on your API product. ' +
-          'Switch persona (and so the key) in Gateway Settings and refresh to see a different list.',
+          'Switch persona (and so the key) in Settings and refresh to see a different list.',
         note: 'tools/call on a tool outside your product returns 401 from the proxy, not from the backend.',
       },
     },
@@ -659,8 +659,8 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Without governance vs with governance',
     body:
       'Left: an agent calling the model and tools directly, with every tool and no limits. Right: the same agent ' +
-      'through the AI Gateway (/ai/v1/auto) and the MCP Gateway. Each column streams its model calls, tool calls, ' +
-      'tokens and cost live, and marks every control the gateway applied.',
+      'through AI Models (/ai/v1/auto) and MCP Tools. Each column streams its model calls, tool calls, ' +
+      'tokens and cost live, and marks every control Apigee applied.',
     note: 'The model picker on the left sets the ungoverned agent\'s model. Scenario 8 switches it to a cheaper one.',
     businessTitle: 'Without controls vs with controls',
     businessBody:

@@ -36,7 +36,7 @@ const autoRoutingExecutable = autoRoutingCode
  */
 const PRODUCT_ROUTING = {
   "Engineering and IT": {
-    coding: "claude-opus-5-5",
+    coding: "gemini-4-argon",
     deep_reasoning: "gemini-3.1-pro-preview",
     simple: "gemini-3.5-flash-lite",
     general: "gemini-3.6-flash",
@@ -170,7 +170,7 @@ function runPrepRouter(userPrompt) {
 describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
   describe("1. Router category -> product attribute resolution (Engineering and IT)", () => {
     const cases = [
-      ["coding", "claude-opus-5-5", "anthropic"],
+      ["coding", "gemini-4-argon", "google"],
       ["deep_reasoning", "gemini-3.1-pro-preview", "google"],
       ["simple", "gemini-3.5-flash-lite", "google"],
       ["general", "gemini-3.6-flash", "google"],
@@ -209,28 +209,28 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
     // This is the whole point of moving the model map onto the API product: the routing
     // decision is one classification, and entitlement is applied by the product. If these
     // two ever return the same model for `coding`, the tier cap has stopped working.
-    it("routes coding to Opus / Pro / Haiku depending on the persona product", () => {
+    it("routes coding to Argon / Pro / Haiku depending on the persona product", () => {
       const run = (product) =>
         runAutoRouting({ routerContent: routerResponse('{"category": "coding"}'), product });
       const eng = run("Engineering and IT");
       const analysts = run("Analysts and Knowledge Workers");
       const support = run("Customer Support and Sales");
 
-      assert.strictEqual(eng.targetModel, "claude-opus-5-5");
-      assert.strictEqual(eng.targetProvider, "anthropic");
+      assert.strictEqual(eng.targetModel, "gemini-4-argon");
+      assert.strictEqual(eng.targetProvider, "google");
       assert.strictEqual(analysts.targetModel, "gemini-3.1-pro-preview");
       assert.strictEqual(analysts.targetProvider, "google");
       assert.strictEqual(support.targetModel, "claude-haiku-5-5");
       assert.strictEqual(support.targetProvider, "anthropic");
     });
 
-    it("never routes Customer Support & Sales to Opus, and to Pro only for deep reasoning; never Analysts to Claude", () => {
+    it("never routes Customer Support & Sales to Argon, and to Pro only for deep reasoning; never Analysts to Claude", () => {
       for (const category of ["coding", "deep_reasoning", "simple", "general"]) {
         const support = runAutoRouting({
           routerContent: routerResponse(JSON.stringify({ category })),
           product: "Customer Support and Sales",
         });
-        assert.notStrictEqual(support.targetModel, "claude-opus-5-5");
+        assert.notStrictEqual(support.targetModel, "gemini-4-argon");
         // Pro only where the question needs it (Agent Showcase scenario 8); fast models otherwise.
         if (category !== "deep_reasoning") assert.notStrictEqual(support.targetModel, "gemini-3.1-pro-preview");
 
@@ -257,7 +257,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         routerContent: routerResponse('```json\n{"category": "coding"}\n```'),
       });
       assert.strictEqual(res.routerCategory, "coding");
-      assert.strictEqual(res.targetModel, "claude-opus-5-5");
+      assert.strictEqual(res.targetModel, "gemini-4-argon");
     });
 
     it("recovers the category by regex when the body is not valid JSON", () => {
@@ -275,7 +275,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         routerContent: routerResponse('{"category": "  CODING  "}'),
       });
       assert.strictEqual(res.routerCategory, "coding");
-      assert.strictEqual(res.targetModel, "claude-opus-5-5");
+      assert.strictEqual(res.targetModel, "gemini-4-argon");
     });
   });
 
@@ -342,6 +342,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
       // context (the header names the JEV classifier) -- a guard that fires on its
       // own documentation just gets disabled.
       for (const literal of [
+        "gemini-4-argon",
         "claude-opus-5-5",
         "gemini-3.1-pro-preview",
         "gemini-3.5-flash-lite",
@@ -486,7 +487,7 @@ describe("AutoRouting.js - JEV response edge cases", () => {
       product: "Engineering and IT",
     });
     assert.strictEqual(res.routerCategory, "coding");
-    assert.strictEqual(res.targetModel, "claude-opus-5-5");
+    assert.strictEqual(res.targetModel, "gemini-4-argon");
     assert.strictEqual(res.routerEngine, "jev-x");
   });
 

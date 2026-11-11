@@ -437,7 +437,8 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
     }>();
 
     const colorPalette: Record<string, { color: string; badge: string }> = {
-      'claude-opus-5-5': { color: '#9333ea', badge: 'Op' },          // Purple
+      'gemini-4-argon': { color: '#7c3aed', badge: 'Ar' },           // Violet-600
+      'claude-opus-5-5': { color: '#9333ea', badge: 'Op' },          // Purple (historical)
       'claude-haiku-5-5': { color: '#0d9488', badge: 'Hk' },         // Teal-600
       'gemini-2.5-flash': { color: '#0284c7', badge: 'F2' },         // Sky
       'gemini-3.5-flash-lite': { color: '#059669', badge: 'Fl' },    // Emerald
@@ -665,8 +666,8 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
             <div className="border-b-2 border-purple-500 inline-flex items-center gap-2 pb-1 font-bold text-sm text-slate-900">
               <span>
                 {viewMode === 'user'
-                  ? sp({ technical: 'My Gateway Traffic', finance: 'My AI spend', ai_coe: 'My model usage' })
-                  : sp({ technical: 'AI Gateway Operations', finance: 'AI spend and usage', ai_coe: 'AI adoption and model mix' })}
+                  ? sp({ technical: 'My AI Traffic', finance: 'My AI spend', ai_coe: 'My model usage' })
+                  : sp({ technical: 'AI Models Operations', finance: 'AI spend and usage', ai_coe: 'AI adoption and model mix' })}
               </span>
               <span
                 title={
@@ -681,7 +682,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                       })
                     : sp({
                         technical:
-                          'Live Apigee Analytics for the AI proxy in this environment. Watch reliability (success rate, 4xx policy blocks vs 5xx backend faults), load shed by the semantic cache, the auto-routing split between Flash and Pro/Opus targets, and token and wallet burn per developer. Open any ledger row for the per-call Cloud Logging trail, including which policy faulted.',
+                          'Live Apigee Analytics for the AI proxy in this environment. Watch reliability (success rate, 4xx policy blocks vs 5xx backend faults), load shed by the semantic cache, the auto-routing split between Flash and Pro/Argon targets, and token and wallet burn per developer. Open any ledger row for the per-call Cloud Logging trail, including which policy faulted.',
                         finance:
                           'Live AI spend for this environment: what has been spent, how much prepaid credit is left, what automatic model choice and answer reuse saved, and which users and models the money went to. Open any row in the table to see the cost of each request.',
                         ai_coe:
@@ -987,7 +988,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                     <span
                       title={sp({
                         technical:
-                          'How model calls split between Flash-tier and Pro/Opus-tier targets, whether auto-routed by the complexity classifier or pinned by the persona. A rising premium share with flat traffic usually means a routing rule or a persona allow-list changed. The badge compares metered cost with sending every call to the most expensive model on the rate card.',
+                          'How model calls split between Flash-tier and Pro/Argon-tier targets, whether auto-routed by the complexity classifier or pinned by the persona. A rising premium share with flat traffic usually means a routing rule or a persona allow-list changed. The badge compares metered cost with sending every call to the most expensive model on the rate card.',
                         finance:
                           'How much of the work ran on low-cost models versus premium ones. The green badge is the saving versus sending every request to the most expensive model, calculated from real usage and current prices.',
                         ai_coe:
@@ -1078,7 +1079,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
 
                   <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[10px] uppercase font-bold text-slate-500">{sp({ technical: 'Pro / Opus targets (premium)', finance: 'Premium models', ai_coe: 'Premium models' })}</div>
+                      <div className="text-[10px] uppercase font-bold text-slate-500">{sp({ technical: 'Pro / Argon targets (premium)', finance: 'Premium models', ai_coe: 'Premium models' })}</div>
                       <div className="text-xs text-slate-600 font-sans">{sp({ technical: 'Complex prompts, higher latency', finance: 'Highest cost per request', ai_coe: 'Complex work and reasoning' })}</div>
                     </div>
                     <div className="text-right shrink-0 whitespace-nowrap">

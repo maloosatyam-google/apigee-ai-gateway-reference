@@ -371,7 +371,7 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="text-base font-bold text-slate-900 tracking-tight">
-                        {sp({ technical: 'MCP Tools via the Gateway', analysts: 'Data tools for your analysis', support: 'Tools for customer answers' })}
+                        {sp({ technical: 'Governed MCP Tools', analysts: 'Data tools for your analysis', support: 'Tools for customer answers' })}
                       </h2>
                       <span className="inline-flex items-center text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">
                         {sp({ technical: 'JSON-RPC 2.0', business: 'Governed' })}

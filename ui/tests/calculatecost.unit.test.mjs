@@ -119,12 +119,14 @@ describe("CalculateCost.js - the single costing authority", () => {
   });
 
   describe("3. Every /auto target resolves on the card", () => {
-    // These are the only four models AutoRouting.js can select. A target missing
+    // These are the models AutoRouting.js can select across persona products. A target missing
     // from the card silently falls through to the "default" rate and under-bills.
     const autoTargets = [
       "gemini-3.5-flash-lite",
       "gemini-3.6-flash",
       "gemini-3.1-pro-preview",
+      "gemini-4-argon",
+      "claude-haiku-5-5",
       "claude-opus-5-5",
     ];
 

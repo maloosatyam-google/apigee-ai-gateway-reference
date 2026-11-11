@@ -30,8 +30,8 @@ interface GuardrailsPoliciesViewProps {
 
 /** Platform names the proxy; Finance and AI CoE name what each gateway protects. */
 const GATEWAY_LABEL: Record<GuardrailGateway, { technical: string; finance: string; ai_coe: string }> = {
-  ai: { technical: 'AI Gateway', finance: 'AI models', ai_coe: 'AI models' },
-  mcp: { technical: 'MCP Gateway', finance: 'Business tools', ai_coe: 'Agent tools' },
+  ai: { technical: 'AI Models', finance: 'AI models', ai_coe: 'AI models' },
+  mcp: { technical: 'MCP Tools', finance: 'Business tools', ai_coe: 'Agent tools' },
 };
 
 export const GuardrailsPoliciesView: React.FC<GuardrailsPoliciesViewProps> = ({

@@ -5,5 +5,5 @@
   <ModelArmor>
     <TemplateName>projects/__GCP_PROJECT_ID__/locations/__GCP_REGION__/templates/apigee-sanitize-model-response</TemplateName>
   </ModelArmor>
-  <ModelResponseSource>{response.content}</ModelResponseSource>
+  <LLMResponseSource>{firstnonnull(flow.stream_partial_text,jsonPath('$.candidates[-1].content.parts',response.content,true))}</LLMResponseSource>
 </SanitizeModelResponse>

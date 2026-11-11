@@ -46,15 +46,6 @@
         <Name>AM-ResolveGuardrailToggles</Name>
         <Condition>request.verb != "OPTIONS"</Condition>
       </Step>
-      <!--
-        Placed after VA-VerifyAPIKey so an unauthenticated caller still gets 401 rather than
-        learning which capabilities exist, and before SUP-UserPrompt so we do not pay for a
-        Model Armor screen on a request we are about to refuse.
-      -->
-      <Step>
-        <Name>RF-StreamingNotSupported</Name>
-        <Condition>request.verb != "OPTIONS" and proxy.pathsuffix JavaRegex "^.*:streamGenerateContent$"</Condition>
-      </Step>
       <Step>
         <Name>SUP-UserPrompt</Name>
         <Condition>request.verb != "OPTIONS" and flow.userPrompt != null and flow.userPrompt != "" and flow.guardrail.armorPrompt != "off"</Condition>
@@ -86,6 +77,10 @@
         <Condition>request.verb != "OPTIONS"</Condition>
       </Step>
       <Step>
+        <Name>KVM-GetModelRates</Name>
+        <Condition>request.verb != "OPTIONS" and flow.is_streaming == "true"</Condition>
+      </Step>
+      <Step>
         <Name>AM-PrepGeminiDirect</Name>
         <Condition>request.verb != "OPTIONS" and ((proxy.pathsuffix MatchesPath "/models/gemini*") or (proxy.pathsuffix JavaRegex "^/models/gemini.*"))</Condition>
       </Step>
@@ -95,11 +90,11 @@
       </Step>
       <Step>
         <Name>AM-SetCacheHitExpected</Name>
-        <Condition>request.verb != "OPTIONS" and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
+        <Condition>request.verb != "OPTIONS" and flow.is_streaming != "true" and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
       </Step>
       <Step>
         <Name>SCL-Semantic-Cache-Lookup</Name>
-        <Condition>request.verb != "OPTIONS" and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
+        <Condition>request.verb != "OPTIONS" and flow.is_streaming != "true" and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
       </Step>
     </Request>
     <Response/>
@@ -124,10 +119,11 @@
       <Response/>
       <!-- Token-quota demo model. Moved off gemini-2.5-flash ahead of its 2026-10-20
            retirement. Claude works here because JS-FormatClaudeResponse synthesises
-           usageMetadata.totalTokenCount in the TARGET response flow, which completes before
-           LTQ-TokenCount reads it in PostFlow. The third clause deliberately omits the
-           @date suffix so a future revision of the same model still matches. -->
-      <Condition>(proxy.pathsuffix MatchesPath "/models/claude-haiku-5-5:generateContent") or (flow.model == "claude-haiku-5-5") or (proxy.pathsuffix JavaRegex "^/models/claude-haiku-4-5.*")</Condition>
+           usageMetadata.totalTokenCount in the TARGET response flow (and JS-ProcessStreamEvent
+           populates flow.totalTokenCount in EventFlow for SSE), which completes before
+           LTQ-TokenCount reads it. The fourth clause deliberately omits the @date suffix
+           so a future revision of the same model still matches. -->
+      <Condition>(proxy.pathsuffix MatchesPath "/models/claude-haiku-5-5:generateContent") or (proxy.pathsuffix MatchesPath "/models/claude-haiku-5-5:streamGenerateContent") or (flow.model == "claude-haiku-5-5") or (proxy.pathsuffix JavaRegex "^/models/claude-haiku-4-5.*")</Condition>
     </Flow>
     <!--
       The /auto router chain.
@@ -211,13 +207,16 @@
     <Response>
       <Step>
         <Name>EV-ModelResponse</Name>
+        <Condition>flow.is_streaming != "true" or flow.cached == "true"</Condition>
       </Step>
       <!--
-        Rate lookup and costing DO run on a semantic-cache hit. JS-CalculateCost is
-        the single costing authority: it derives flow.costTier from the KVM rate so
-        x-gateway-cost-tier is populated on a hit, and zeroes the cost itself.
-        QC-DeductBudget and LTQ-TokenCount below stay excluded on hits - a cached
-        answer must not spend budget or burn token quota.
+        Rate lookup and costing DO run on a semantic-cache hit and on the initial 200 OK
+        headers of an SSE stream. JS-CalculateCost is the single costing authority: it
+        derives flow.costTier from the KVM rate so x-gateway-cost-tier is populated on a
+        hit and on SSE initial response headers, and zeroes the cost on cache hits.
+        For SSE streaming (flow.is_streaming == "true"), token extraction, cost deduction,
+        token-quota counting, and analytics run inside TargetEndpoint EventFlow once the
+        final stream event delivers usageMetadata.
       -->
       <Step>
         <Name>KVM-GetModelRates</Name>
@@ -232,19 +231,19 @@
         <Condition>flow.tx_cost_micros != null and flow.cached != "true"</Condition>
       </Step>
       <!--
-        Deliberately UNCONDITIONAL, unlike the step above. Every failure mode of the budget
-        counter is silent: QC-DeductBudget is continueOnError="true" so a fault there is
-        swallowed, and its own condition means a JS-CalculateCost failure skips it with no
-        fault raised at all. A conditional audit would inherit exactly the blind spot it
-        exists to close, so this runs on every response and names the outcome in
-        flow.budget_status. It changes no failure behaviour.
+        Deliberately UNCONDITIONAL on non-streaming responses, unlike the step above. Every
+        failure mode of the budget counter is silent: QC-DeductBudget is continueOnError="true"
+        so a fault there is swallowed, and its own condition means a JS-CalculateCost failure
+        skips it with no fault raised at all. For SSE streaming, this same audit runs in
+        EventFlow right after QC-DeductBudget.
       -->
       <Step>
         <Name>JS-AuditBudgetAccounting</Name>
+        <Condition>flow.is_streaming != "true" or flow.cached == "true"</Condition>
       </Step>
       <Step>
         <Name>LTQ-TokenCount</Name>
-        <Condition>response.status.code = 200 and flow.cached != "true"</Condition>
+        <Condition>response.status.code = 200 and flow.cached != "true" and flow.is_streaming != "true"</Condition>
       </Step>
       <!--
         Reads LTQ-TokenCount's used/allowed counters and flags consumption above 50% of the
@@ -254,11 +253,11 @@
       -->
       <Step>
         <Name>JS-TokenQuotaThreshold</Name>
-        <Condition>response.status.code = 200 and flow.cached != "true"</Condition>
+        <Condition>response.status.code = 200 and flow.cached != "true" and flow.is_streaming != "true"</Condition>
       </Step>
       <Step>
         <Name>DC-ModelAnalytics</Name>
-        <Condition>response.status.code = 200</Condition>
+        <Condition>response.status.code = 200 and (flow.is_streaming != "true" or flow.cached == "true")</Condition>
       </Step>
       <!--
         Sanitize BEFORE populating the semantic cache so redacted PII/secrets or blocked
@@ -267,11 +266,11 @@
       -->
       <Step>
         <Name>SMR-SanitizeModelResponse</Name>
-        <Condition>response.status.code = 200 and (flow.target_provider != "anthropic" or flow.convert_claude_to_gemini_resp == "true") and flow.guardrail.armorResponse != "off"</Condition>
+        <Condition>response.status.code = 200 and flow.is_streaming != "true" and (flow.target_provider != "anthropic" or flow.convert_claude_to_gemini_resp == "true") and flow.guardrail.armorResponse != "off"</Condition>
       </Step>
       <Step>
         <Name>SCP-Semantic-Cache-Populate</Name>
-        <Condition>response.status.code = 200 and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.cached != "true" and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
+        <Condition>response.status.code = 200 and flow.is_streaming != "true" and ((request.header.use-cache is true) or (request.header.use-cache = "true") or (request.header.x-use-cache is true) or (request.header.x-use-cache = "true")) and flow.cached != "true" and flow.guardrail.semanticCache != "off" and flow.has_tools != "true"</Condition>
       </Step>
       <Step>
         <Name>AM-SetResponseHeaders</Name>
@@ -300,7 +299,10 @@
   </DefaultFaultRule>
   <HTTPProxyConnection>
     <BasePath>/ai/v1</BasePath>
-    <Properties/>
+    <Properties>
+      <Property name="response.streaming.enabled">true</Property>
+      <Property name="io.timeout.millis">120000</Property>
+    </Properties>
   </HTTPProxyConnection>
   <RouteRule name="claude-target">
     <Condition>flow.target_provider == "anthropic"</Condition>

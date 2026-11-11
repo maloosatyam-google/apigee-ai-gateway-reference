@@ -299,7 +299,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ isOpen, onCl
       const cost = agent.costUsd ? ` · $${Number(agent.costUsd).toFixed(6)}` : '';
       setNotice({
         kind: agent.error ? 'error' : 'ok',
-        text: `Added "${added.name}" to the shared library.${agent.model ? ` Agent: ${agent.model} via the AI Gateway${cost}.` : ''} ${(agent.steps || []).join(' ')}`,
+        text: `Added "${added.name}" to the shared library.${agent.model ? ` Agent: ${agent.model} via Apigee${cost}.` : ''} ${(agent.steps || []).join(' ')}`,
       });
     } catch (e: any) {
       if (e instanceof ThemeExistsError) {
@@ -623,7 +623,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ isOpen, onCl
             <div className="flex items-start gap-2 p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-slate-700">
               <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-600" />
               <span>
-                The theme agent researches the brand colours, closest font and industry with Gemini <b>through the Apigee AI Gateway</b>{' '}
+                The theme agent researches the brand colours, closest font and industry with Gemini <b>through Apigee</b>{' '}
                 (your key, so the call shows in Analytics), fetches the site icon if you don't upload a logo, and adds the customer to the
                 shared library for every presenter. No redeploy needed.
               </span>
@@ -770,8 +770,8 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ isOpen, onCl
                   <span className={`text-sm font-bold ${previewHeader.dark ? 'text-white' : 'text-slate-900'}`}>{draft.name || 'Customer name'}</span>
                 )}
                 <span className="ml-auto flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-xl p-0.5">
-                  <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold">AI Gateway</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-cyan-600 text-white text-[11px] font-semibold">Tools</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold">AI Models</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-cyan-600 text-white text-[11px] font-semibold">MCP Tools</span>
                   <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">Badge</span>
                 </span>
                 {previewHeader.stripe && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: previewHeader.stripe }} />}
@@ -971,7 +971,7 @@ export const ThemeStudioModal: React.FC<ThemeStudioModalProps> = ({ isOpen, onCl
                 />
                 <ColorField
                   label="Accent (optional)"
-                  hint="Tools / MCP Gateway highlights. Empty = follow primary."
+                  hint="MCP Tools highlights. Empty = follow primary."
                   value={draft.accent}
                   placeholder="same as primary"
                   disabled={readOnly}

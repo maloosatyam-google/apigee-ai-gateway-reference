@@ -639,12 +639,12 @@ export function App() {
           </div>
         ) : (
           <div className="h-full flex flex-col bg-slate-50">
-            {/* Analytics sections: model (AI Gateway) traffic vs. tool (MCP) traffic */}
+            {/* Analytics sections: model (AI Models) traffic vs. tool (MCP) traffic */}
             <div className="shrink-0 px-4 sm:px-6 pt-4">
               <div className="max-w-7xl mx-auto flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 w-fit shadow-xs">
                 {([
-                  { id: 'ai', label: 'AI Gateway' },
-                  { id: 'tools', label: 'Tools Gateway' },
+                  { id: 'ai', label: 'AI Models' },
+                  { id: 'tools', label: 'MCP Tools' },
                 ] as const).map((t) => (
                   <button
                     key={t.id}
@@ -764,7 +764,7 @@ export function App() {
           data-tour-id="gateway-settings"
           onClick={() => setIsSettingsOpen(true)}
           className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-600 hover:text-blue-600 transition cursor-pointer shadow-xs"
-          title="Gateway Configuration Settings"
+          title="Connection & Persona Settings"
         >
           <Settings2 className="w-4 h-4" />
         </button>

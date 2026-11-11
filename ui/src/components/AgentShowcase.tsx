@@ -419,7 +419,7 @@ function ComparisonCard({ run, summaries, ratesError }: { run: ShowcaseRunState;
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
               <th className="px-4 py-2 font-semibold">Measure</th>
-              <th className="px-4 py-2 font-semibold">Regular Gateway (Without AI governance)</th>
+              <th className="px-4 py-2 font-semibold">Without AI Governance</th>
               <th className="px-4 py-2 font-semibold text-blue-700">With AI & Tools Governance</th>
               <th className="px-4 py-2 font-semibold">Difference</th>
             </tr>

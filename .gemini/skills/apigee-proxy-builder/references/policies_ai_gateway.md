@@ -362,8 +362,8 @@ ratelimit.QC-EnforceBudgetLimit.exceed.count > 0`. Without that step the budget 
 PreFlow Request:
   CORS → OAS-ValidateRequest → EV-RequestDetails (model from path) → EV-ExtractBearerToken
   → DJWT-ExtractUserIdentity → AM-SetUserIdentity → RF-MissingUserEmail
-  → JS-ExtractPromptAndModel (flow.userPrompt, flow.quota_model) → VA-VerifyAPIKey
-  → RF-StreamingNotSupported (if no SSE) → SUP-UserPrompt → [PTL-PromptTokenLimit]
+  → JS-ExtractPromptAndModel (flow.userPrompt, flow.quota_model, flow.is_streaming) → VA-VerifyAPIKey
+  → AM-ResolveGuardrailToggles → SUP-UserPrompt → [PTL-PromptTokenLimit]
   → MLC-EnforceMonetizationLimits → QC-EnforceBudgetLimit → RF-BudgetExceeded
   → AM-RemoveAuthorization → AM-InitCacheStatus → AM-Prep<Provider>Direct
   → AM-SetCacheHitExpected + SCL-Semantic-Cache-Lookup   (opt-in header)

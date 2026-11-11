@@ -8,8 +8,11 @@
 //
 // Note: Apigee runs Rhino (ES5). No let/const/arrow functions.
 try {
+  var isStreaming = String(context.getVariable("flow.is_streaming") || "") === "true";
   var needConversion = context.getVariable("flow.convert_claude_to_gemini_resp");
-  if (needConversion === "true" || needConversion === true) {
+  if (isStreaming) {
+    context.setVariable("response.header.Content-Type", "text/event-stream");
+  } else if (needConversion === "true" || needConversion === true) {
     var respContent = context.getVariable("response.content") || "";
     if (respContent) {
       var claudeJson = JSON.parse(respContent);

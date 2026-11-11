@@ -13,7 +13,7 @@
     nobody writes to, and the quota silently admits everything.
   -->
   <Identifier ref="flow.emailId"/>
-  <LLMTokenUsageSource>{jsonPath('$.usageMetadata.totalTokenCount',response.content,true)}</LLMTokenUsageSource>
+  <LLMTokenUsageSource>{firstnonnull(flow.totalTokenCount,jsonPath('$.usageMetadata.totalTokenCount',response.content,true))}</LLMTokenUsageSource>
   <!-- flow.quota_model is "auto" on /auto (set by JS-ExtractPromptAndModel) so the limit
        resolves from the product's /auto llmOperation even after JS-AutoRouting has
        replaced flow.model with the routed model. MUST match the other LTQ policy. -->

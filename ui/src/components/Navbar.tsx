@@ -170,11 +170,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="flex items-center rounded-lg cursor-pointer transition hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
             aria-label="Go to home"
             title={sp({
-              technical: 'Go to home (AI Gateway)',
-              platform: 'Go to home (AI Gateway)',
+              technical: 'Go to home (AI Models)',
+              platform: 'Go to home (AI Models)',
               finance: 'Go to home',
               ai_coe: 'Go to home',
-              eng: 'Go to home (AI Gateway)',
+              eng: 'Go to home (AI Models)',
               analysts: 'Go to home',
               support: 'Go to home',
             })}
@@ -182,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <BrandLogo />
           </button>
 
-          {/* Primary Gateway Tabs Switcher - Analytics is 3rd Tab */}
+          {/* Primary Tabs Switcher - Analytics is 3rd Tab */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs">
             <button
               type="button"
@@ -193,17 +193,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
               title={sp({
-                technical: 'AI Gateway: one endpoint for every model; send prompts and inspect status codes, headers and latency',
-                platform: 'AI Gateway: access control, Model Armor, semantic cache, smart routing and token quotas on ai-gateway-v1',
-                finance: 'AI Gateway: try prompts and see what each request costs, and how cache and routing save money',
-                ai_coe: 'AI Gateway: see which models each team gets, how routing picks one, and the safety checks',
-                eng: 'AI Gateway: one endpoint for every model; send prompts and inspect status codes, headers and latency',
-                analysts: 'AI Gateway: ask research questions and see which model answered, what it cost and what was protected',
-                support: 'AI Gateway: draft customer replies and check they are fast, safe to send and cheap',
+                technical: 'AI Models: one endpoint for every model; send prompts and inspect status codes, headers and latency',
+                platform: 'AI Models: access control, Model Armor, semantic cache, smart routing and token quotas on ai-gateway-v1',
+                finance: 'AI Models: try prompts and see what each request costs, and how cache and routing save money',
+                ai_coe: 'AI Models: see which models each team gets, how routing picks one, and the safety checks',
+                eng: 'AI Models: one endpoint for every model; send prompts and inspect status codes, headers and latency',
+                analysts: 'AI Models: ask research questions and see which model answered, what it cost and what was protected',
+                support: 'AI Models: draft customer replies and check they are fast, safe to send and cheap',
               })}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden min-[1400px]:inline">AI Gateway</span>
+              <span className="hidden min-[1400px]:inline">AI Models</span>
             </button>
             <button
               type="button"
@@ -215,17 +215,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
               title={sp({
-                technical: 'MCP Gateway: call tools over JSON-RPC at /mcp with your key; REST services exposed as MCP tools',
-                platform: 'MCP Gateway: native MCP tools server (/mcp) with key checks, rate limits, tool RBAC and audit logs',
-                finance: 'MCP Gateway: AI assistants using business tools, with every call counted and logged',
-                ai_coe: 'MCP Gateway: which business tools each team’s assistants can see and use',
-                eng: 'MCP Gateway: call tools over JSON-RPC at /mcp with your key; REST services exposed as MCP tools',
-                analysts: 'MCP Gateway: let the assistant look up data in business systems, only the tools your role allows',
-                support: 'MCP Gateway: let the assistant check orders and stock for a customer, safely',
+                technical: 'MCP Tools: call tools over JSON-RPC at /mcp with your key; REST services exposed as MCP tools',
+                platform: 'MCP Tools: native MCP tools server (/mcp) with key checks, rate limits, tool RBAC and audit logs',
+                finance: 'MCP Tools: AI assistants using business tools, with every call counted and logged',
+                ai_coe: 'MCP Tools: which business tools each team’s assistants can see and use',
+                eng: 'MCP Tools: call tools over JSON-RPC at /mcp with your key; REST services exposed as MCP tools',
+                analysts: 'MCP Tools: let the assistant look up data in business systems, only the tools your role allows',
+                support: 'MCP Tools: let the assistant check orders and stock for a customer, safely',
               })}
             >
               <Terminal className="w-3.5 h-3.5" />
-              <span className="hidden min-[1400px]:inline">MCP Gateway</span>
+              <span className="hidden min-[1400px]:inline">MCP Tools</span>
             </button>
             {/* 3rd Tab: Analytics & Cost */}
             <button
@@ -641,7 +641,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 text-xs">
             <span className="flex items-center gap-2 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              {sp({ technical: 'Gateway Environment', business: 'Environment' })}
+              {sp({ technical: 'Environment', business: 'Environment' })}
             </span>
             <span className="font-mono font-semibold">{sp({ technical: 'Production (Global)', business: 'Live' })}</span>
           </div>

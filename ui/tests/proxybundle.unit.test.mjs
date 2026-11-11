@@ -301,6 +301,9 @@ function runJs(code, vars) {
     setVariable: (n, v) => {
       variables[n] = v;
     },
+    removeVariable: (n) => {
+      delete variables[n];
+    },
   };
   const request = { content: variables["request.content"] };
   vm.runInNewContext(code, { context, request, JSON, Object, String });
@@ -561,6 +564,24 @@ describe("Security, billing & gateway governance invariants", () => {
         defaultProxyXml.indexOf("<Name>SCP-Semantic-Cache-Populate</Name>"),
       "SMR-SanitizeModelResponse must execute before SCP-Semantic-Cache-Populate"
     );
+
+    const geminiTargetXml = stripComments(
+      readText(path.join(proxiesRoot, "ai-gateway-v1/apiproxy/targets/gemini-vertex-target.xml"))
+    );
+    const claudeTargetXml = stripComments(
+      readText(path.join(proxiesRoot, "ai-gateway-v1/apiproxy/targets/claude-vertex-target.xml"))
+    );
+    for (const [name, xml] of [
+      ["proxies/default.xml", defaultProxyXml],
+      ["targets/gemini-vertex-target.xml", geminiTargetXml],
+      ["targets/claude-vertex-target.xml", claudeTargetXml],
+    ]) {
+      assert.match(
+        xml,
+        /<Property name="io\.timeout\.millis">120000<\/Property>/,
+        `${name} must configure a 120000ms (120s) io.timeout.millis`
+      );
+    }
   });
 
   it("enforces async token refresh, bounded request bodies, IAP email priority, top-up caps, and cache-hit cost exclusion in UI servers", async () => {
@@ -614,5 +635,116 @@ describe("Security, billing & gateway governance invariants", () => {
     });
     assert.ok(svc);
     assert.ok(!fetchedUrls.some((u) => u.includes("169.254.169.254")));
+  });
+});
+
+describe("SSE EventFlow streaming (ProcessStreamEvent.js & AppendStreamTelemetry.js)", () => {
+  const processStreamCode = readText(path.join(jscDir, "ProcessStreamEvent.js"));
+  const appendTelemetryCode = readText(path.join(jscDir, "AppendStreamTelemetry.js"));
+  const extractPromptCode = readText(path.join(jscDir, "ExtractPromptAndModel.js"));
+
+  it("ExtractPromptAndModel.js sets flow.is_streaming, flow.gemini_method, flow.claude_method and normalizes flow.model", () => {
+    const vStream = runJs(extractPromptCode, {
+      "proxy.pathsuffix": "/models/gemini-3.5-flash-lite:streamGenerateContent",
+      "flow.model": "gemini-3.5-flash-lite:streamGenerateContent",
+      "request.content": JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hello" }] }] }),
+    });
+    assert.strictEqual(vStream["flow.is_streaming"], "true");
+    assert.strictEqual(vStream["flow.gemini_method"], "streamGenerateContent?alt=sse");
+    assert.strictEqual(vStream["flow.claude_method"], "streamRawPredict");
+    assert.strictEqual(vStream["flow.model"], "gemini-3.5-flash-lite");
+
+    const vAutoStream = runJs(extractPromptCode, {
+      "proxy.pathsuffix": "/auto:streamGenerateContent",
+      "request.queryparam.alt": "sse",
+      "request.content": JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hello" }] }] }),
+    });
+    assert.strictEqual(vAutoStream["flow.is_streaming"], "true");
+    assert.strictEqual(vAutoStream["flow.quota_model"], "auto");
+
+    const vSync = runJs(extractPromptCode, {
+      "proxy.pathsuffix": "/models/gemini-3.5-flash-lite:generateContent",
+      "flow.model": "gemini-3.5-flash-lite",
+      "request.content": JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hello" }] }] }),
+    });
+    assert.strictEqual(vSync["flow.is_streaming"], "false");
+    assert.strictEqual(vSync["flow.gemini_method"], "generateContent");
+    assert.strictEqual(vSync["flow.claude_method"], "rawPredict");
+  });
+
+  it("ProcessStreamEvent.js accumulates Gemini SSE chunks, extracts final usage, and computes KVM cost", () => {
+    const rateCard = JSON.stringify({
+      "gemini-3.5-flash-lite": { input: 0.25, output: 1.50 },
+    });
+    let state = {
+      "flow.target_provider": "google",
+      "flow.target_model": "gemini-3.5-flash-lite",
+      "flow.model_rates_json": rateCard,
+      "response.event.current.count": "1",
+      "response.event.current.content":
+        'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Hello "}]}}],"modelVersion":"gemini-3.5-flash-lite"}\r\n\r\n',
+    };
+    state = runJs(processStreamCode, state);
+    assert.strictEqual(state["flow.stream_done"], "false");
+    assert.strictEqual(state["flow.responseText"], "Hello ");
+
+    state["response.event.current.count"] = "2";
+    state["response.event.current.content"] =
+      'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"world!"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":8,"totalTokenCount":20},"modelVersion":"gemini-3.5-flash-lite"}\r\n\r\n';
+    state = runJs(processStreamCode, state);
+    assert.strictEqual(state["flow.stream_done"], "true");
+    assert.strictEqual(state["flow.promptTokenCount"], "12");
+    assert.strictEqual(state["flow.candidatesTokenCount"], "8");
+    assert.strictEqual(state["flow.totalTokenCount"], "20");
+    assert.strictEqual(state["flow.stream_buff_ready"], "true");
+    assert.strictEqual(state["flow.stream_partial_text"], "Hello world!");
+    assert.strictEqual(state["flow.cost_source"], "kvm");
+    assert.strictEqual(state["flow.costTier"], "medium");
+    assert.strictEqual(state["flow.tx_cost_usd"], "0.000015");
+  });
+
+  it("ProcessStreamEvent.js translates Anthropic Claude SSE events into Gemini SSE candidates frames and AppendStreamTelemetry.js appends gateway-telemetry", () => {
+    const rateCard = JSON.stringify({
+      "claude-haiku-5-5": { input: 1.00, output: 5.00 },
+    });
+    let state = {
+      "flow.target_provider": "anthropic",
+      "flow.target_model": "claude-haiku-5-5",
+      "flow.convert_claude_to_gemini_resp": "true",
+      "flow.model_rates_json": rateCard,
+      "response.event.current.count": "1",
+      "response.event.current.content":
+        'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-haiku-5-5","usage":{"input_tokens":22,"output_tokens":2}}}\n\n',
+    };
+    state = runJs(processStreamCode, state);
+    assert.strictEqual(state["response.event.current.content"], ": sse-sync\n\n");
+    assert.strictEqual(state["flow.saved_stream_prompt_tokens"], "22");
+
+    state["response.event.current.count"] = "2";
+    state["response.event.current.content"] =
+      'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Google Apigee"}}\n\n';
+    state = runJs(processStreamCode, state);
+    assert.match(state["response.event.current.content"], /^data: /);
+    const deltaJson = JSON.parse(state["response.event.current.content"].trim().slice(5).trim());
+    assert.strictEqual(deltaJson.candidates[0].content.parts[0].text, "Google Apigee");
+
+    state["response.event.current.count"] = "3";
+    state["response.event.current.content"] =
+      'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":22,"output_tokens":14}}\n\n';
+    state = runJs(processStreamCode, state);
+    assert.strictEqual(state["flow.stream_done"], "true");
+    assert.strictEqual(state["flow.totalTokenCount"], "36");
+
+    state["ratelimit.LTQ-TokenCount.used.count"] = "180";
+    state["verifyapikey.VA-VerifyAPIKey.apiproduct.developer.llmQuota.limit"] = "300";
+    state = runJs(appendTelemetryCode, state);
+    assert.strictEqual(state["flow.token_quota_status"], "near-threshold");
+    assert.match(state["response.event.current.content"], /event: gateway-telemetry/);
+    const lines = state["response.event.current.content"].trim().split("\n");
+    const lastDataLine = lines.filter((l) => l.startsWith("data: ")).pop();
+    const telemetryObj = JSON.parse(lastDataLine.slice(6));
+    assert.strictEqual(telemetryObj.gatewayTelemetry.model, "claude-haiku-5-5");
+    assert.strictEqual(telemetryObj.gatewayTelemetry.totalTokens, "36");
+    assert.strictEqual(telemetryObj.gatewayTelemetry.tokenQuotaStatus, "near-threshold");
   });
 });

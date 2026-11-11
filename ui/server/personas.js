@@ -24,7 +24,7 @@ export const PERSONAS = [
     label: 'Engineering & IT',
     product: 'Engineering and IT',
     mcpProduct: 'Enterprise Tools MCP',
-    summary: 'Every model, incl. Claude Opus & Gemini Pro',
+    summary: 'Every model, incl. Gemini 4 Argon & Gemini Pro',
   },
   {
     id: 'loans_agent',

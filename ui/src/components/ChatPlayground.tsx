@@ -137,12 +137,37 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
     const targetUrl = getGatewayTargetUrl(settingsToUse, settingsToUse.model);
     setActiveSendingUrl(targetUrl);
 
+    const agentMsgId = `${Date.now() + 1}-${Math.random().toString(36).slice(2, 7)}`;
+    const agentTimestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
     try {
       const response = await sendPromptToApigee(
         userText,
         settingsToUse,
         messages,
-        requestOptions
+        {
+          ...requestOptions,
+          onStreamChunk: (partialText) => {
+            requestOptions?.onStreamChunk?.(partialText);
+            setMessages((prev) => {
+              const exists = prev.some((m) => m.id === agentMsgId);
+              if (exists) {
+                return prev.map((m) => (m.id === agentMsgId ? { ...m, text: partialText } : m));
+              }
+              return [
+                ...prev,
+                {
+                  id: agentMsgId,
+                  sender: 'agent',
+                  text: partialText,
+                  timestamp: agentTimestamp,
+                  model: settingsToUse.model === 'auto' ? undefined : settingsToUse.model,
+                  targetUrl,
+                },
+              ];
+            });
+          },
+        }
       );
 
       /*
@@ -161,17 +186,23 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       };
 
       const agentMessage: ChatMessage = {
-        id: (Date.now() + 1).toString(),
+        id: agentMsgId,
         sender: 'agent',
         text: response.text,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: agentTimestamp,
         model: response.telemetry.model,
         isError: !response.success,
         targetUrl: response.telemetry.targetUrl || targetUrl,
         telemetry: callTelemetry,
       };
 
-      setMessages((prev) => [...prev, agentMessage]);
+      setMessages((prev) => {
+        const exists = prev.some((m) => m.id === agentMsgId);
+        if (exists) {
+          return prev.map((m) => (m.id === agentMsgId ? agentMessage : m));
+        }
+        return [...prev, agentMessage];
+      });
       setActiveTelemetry(callTelemetry);
 
       if (onTransactionRecorded) {
@@ -333,7 +364,12 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
     }
 
     const exampleId = PRESET_EXAMPLE_ID[preset.id];
-    handleExecute(exampleId ? industryPrompt(exampleId, preset.prompt) : preset.prompt, effectiveSettings);
+    const isStatelessPreset = preset.id === 'no-cache' || preset.id === 'cache-toggle';
+    handleExecute(
+      exampleId ? industryPrompt(exampleId, preset.prompt) : preset.prompt,
+      effectiveSettings,
+      isStatelessPreset ? { stateless: true } : undefined,
+    );
   };
 
   // 6 preset scenarios in strictly requested sequence:
@@ -413,7 +449,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
               support: 'Example 2/3: A complex question goes to Gemini Flash, which keeps replies quick and cheap.',
             })
           : sp({
-              technical: 'Example 3/3: Implementation request. Classified as coding and sent to Claude Opus on the Engineering & IT key.',
+              technical: 'Example 3/3: Implementation request. Classified as coding and sent to Gemini 4 Argon on the Engineering & IT key.',
               analysts: "Example 3/3: A coding request goes to Gemini Pro, your team's coding model.",
               support: "Example 3/3: A coding request goes to Claude Haiku, your team's low-cost option.",
             }),
@@ -462,8 +498,8 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       title:
         cacheStep === 0
           ? sp({
-              technical: 'Step 1: Opus call with use-cache: true. Cache miss (~14 s, ~$0.08); the response is stored for reuse.',
-              analysts: 'Step 1: A detailed question is answered live (~14 s) and saved for reuse.',
+              technical: 'Step 1: Gemini 4 Argon call with use-cache: true. Cache miss (~11 s); the response is stored for reuse.',
+              analysts: 'Step 1: A detailed question is answered live (~11 s) and saved for reuse.',
               support: 'Step 1: A detailed customer question is answered live and saved for reuse.',
             })
           : sp({
@@ -479,7 +515,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       label: sp({ technical: '🌐 Direct Call (no use-cache)', analysts: '🌐 Fresh analysis (no reuse)', support: '🌐 Fresh reply (no reuse)' }),
       promptId: 'no-cache',
       title: sp({
-        technical: 'Same Opus prompt without the use-cache header: live inference, so you can compare latency and cost with the cache hit.',
+        technical: 'Same Gemini 4 Argon prompt without the use-cache header: live inference, so you can compare latency and cost with the cache hit.',
         analysts: 'Asks without reusing earlier answers, to compare time and cost per analysis.',
         support: 'Asks without reusing earlier replies, to compare speed and cost per reply.',
       }),
@@ -502,7 +538,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       ...prev,
       ...overrides,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings);
+    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
   };
 
   const handleArmorStep = (step: 0 | 1 | 2, e?: React.MouseEvent) => {
@@ -526,7 +562,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       useCache: false,
       omitEmailHeader: false,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings);
+    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
   };
 
   const handleAutoRoutingStep = (step: 0 | 1 | 2, e?: React.MouseEvent) => {
@@ -547,7 +583,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       useCache: false,
       omitEmailHeader: false,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings);
+    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
   };
 
   const handleCacheStep = async (step: 0 | 1, e?: React.MouseEvent) => {
@@ -884,7 +920,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
           }`}
         >
           <Activity className="w-3.5 h-3.5 text-purple-400" />
-          <span>{sp({ technical: 'Gateway Trace', business: 'What happened' })}</span>
+          <span>{sp({ technical: 'Policy Trace', business: 'What happened' })}</span>
           {hasUnreadTrace && (
             <span className="w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
           )}
@@ -933,7 +969,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
                 <ApigeeColorSymbol className="w-6 h-6" />
               </div>
               <h3 className="text-base font-bold text-slate-900">
-                {sp({ technical: 'AI Gateway: one endpoint, your key', analysts: 'AI for research and analysis', support: 'AI for customer replies' })}
+                {sp({ technical: 'AI Models: one endpoint, your key', analysts: 'AI for research and analysis', support: 'AI for customer replies' })}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 mb-5 text-center">
                 {sp({
@@ -1392,7 +1428,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
                   <div className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-ping" />
                   <span>
                     {sp({
-                      technical: `POST to AI Gateway (${settings.environment.toUpperCase()}), waiting for the response...`,
+                      technical: `POST to AI endpoint (${settings.environment.toUpperCase()}), waiting for the response...`,
                       analysts: 'Working on your analysis...',
                       support: 'Drafting your reply...',
                     })}
@@ -1603,27 +1639,60 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
               )}
             </div>
 
-            {/* Interactive Cache Toggle in Footer */}
-            <button
-              type="button"
-              onClick={() => setSettings((prev) => ({ ...prev, useCache: !prev.useCache }))}
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-semibold text-[10px] transition cursor-pointer border ${
-                settings.useCache
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 shadow-2xs hover:bg-emerald-100'
-                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-200/70'
-              }`}
-              title={sp({
-                technical: `use-cache header is ${settings.useCache ? 'sent (true): similar prompts can come back from cache at $0' : 'omitted: every call goes to the model'}. Click to toggle.`,
-                analysts: `Reusing earlier answers is ${settings.useCache ? 'on: a similar question reuses an earlier analysis' : 'off: every question gets a fresh analysis'}. Click to change.`,
-                support: `Reply reuse is ${settings.useCache ? 'on: similar questions reuse an earlier reply' : 'off: every question gets a fresh reply'}. Click to change.`,
-              })}
-            >
-              <Zap className={`w-3 h-3 ${settings.useCache ? 'text-emerald-600 fill-emerald-500/30' : 'text-slate-400'}`} />
-              <span>{sp({ technical: 'use-cache:', analysts: 'Answer reuse:', support: 'Reply reuse:' })}</span>
-              <strong className={settings.useCache ? 'text-emerald-700 font-bold' : 'text-slate-500 font-normal'}>
-                {settings.useCache ? sp({ technical: 'ON', business: 'On' }) : sp({ technical: 'OFF', business: 'Off' })}
-              </strong>
-            </button>
+            {/* Interactive SSE Stream & Cache Toggles in Footer */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSettings((prev) => ({ ...prev, stream: prev.stream === false }))}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-semibold text-[10px] transition cursor-pointer border ${
+                  settings.stream !== false && !settings.useCache
+                    ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-2xs hover:bg-blue-100'
+                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-200/70'
+                }`}
+                title={sp({
+                  technical: `SSE token streaming (:streamGenerateContent?alt=sse) is ${
+                    settings.useCache
+                      ? 'temporarily bypassed while use-cache is ON'
+                      : settings.stream !== false
+                      ? 'enabled: tokens stream progressively via Apigee EventFlow'
+                      : 'disabled: full JSON response (:generateContent)'
+                  }. Click to toggle.`,
+                  analysts: `Live streaming is ${settings.stream !== false && !settings.useCache ? 'on: answers stream word by word' : 'off'}. Click to change.`,
+                  support: `Live streaming is ${settings.stream !== false && !settings.useCache ? 'on: replies stream word by word' : 'off'}. Click to change.`,
+                })}
+              >
+                <Sparkles className={`w-3 h-3 ${settings.stream !== false && !settings.useCache ? 'text-blue-600' : 'text-slate-400'}`} />
+                <span>{sp({ technical: 'SSE stream:', business: 'Live stream:' })}</span>
+                <strong className={settings.stream !== false && !settings.useCache ? 'text-blue-700 font-bold' : 'text-slate-500 font-normal'}>
+                  {settings.useCache
+                    ? sp({ technical: 'OFF (cache)', business: 'Off' })
+                    : settings.stream !== false
+                    ? sp({ technical: 'ON', business: 'On' })
+                    : sp({ technical: 'OFF', business: 'Off' })}
+                </strong>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettings((prev) => ({ ...prev, useCache: !prev.useCache }))}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-semibold text-[10px] transition cursor-pointer border ${
+                  settings.useCache
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 shadow-2xs hover:bg-emerald-100'
+                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-200/70'
+                }`}
+                title={sp({
+                  technical: `use-cache header is ${settings.useCache ? 'sent (true): similar prompts can come back from cache at $0' : 'omitted: every call goes to the model'}. Click to toggle.`,
+                  analysts: `Reusing earlier answers is ${settings.useCache ? 'on: a similar question reuses an earlier analysis' : 'off: every question gets a fresh analysis'}. Click to change.`,
+                  support: `Reply reuse is ${settings.useCache ? 'on: similar questions reuse an earlier reply' : 'off: every question gets a fresh reply'}. Click to change.`,
+                })}
+              >
+                <Zap className={`w-3 h-3 ${settings.useCache ? 'text-emerald-600 fill-emerald-500/30' : 'text-slate-400'}`} />
+                <span>{sp({ technical: 'use-cache:', analysts: 'Answer reuse:', support: 'Reply reuse:' })}</span>
+                <strong className={settings.useCache ? 'text-emerald-700 font-bold' : 'text-slate-500 font-normal'}>
+                  {settings.useCache ? sp({ technical: 'ON', business: 'On' }) : sp({ technical: 'OFF', business: 'Off' })}
+                </strong>
+              </button>
+            </div>
           </div>
         </div>
       </div>

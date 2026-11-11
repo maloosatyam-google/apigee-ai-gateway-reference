@@ -58,7 +58,7 @@ export const GatewaySettingsModal: React.FC<GatewaySettingsModalProps> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-blue-600" />
             <h2 className="text-base font-bold text-slate-900">
-              {sp({ technical: 'Gateway Configuration', analysts: 'Connection settings', support: 'Connection settings' })}
+              {sp({ technical: 'Connection & Persona Settings', analysts: 'Connection settings', support: 'Connection settings' })}
             </h2>
           </div>
           <button
@@ -77,7 +77,7 @@ export const GatewaySettingsModal: React.FC<GatewaySettingsModalProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-slate-700 font-semibold flex items-center gap-1.5">
                 <Server className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{sp({ technical: 'Target Gateway Environment', analysts: 'Where your questions go', support: 'Where your replies are drafted' })}</span>
+                <span>{sp({ technical: 'Target Environment', analysts: 'Where your questions go', support: 'Where your replies are drafted' })}</span>
               </label>
               <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300 text-[10px] font-mono font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

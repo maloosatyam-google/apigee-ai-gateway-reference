@@ -48,7 +48,7 @@ UA = 'Mozilla/5.0 (apigee-ai-gateway model-watch)'
 
 # Fewer than this many priced models means the page layout changed and parsing broke.
 TEXT_MODEL_RE = re.compile(
-    r'^(gemini-[0-9][0-9.]*-(flash|pro)(-lite)?(-preview)?|claude-(opus|sonnet|haiku)-[0-9]+(-[0-9]+)?)$')
+    r'^(gemini-[0-9][0-9.]*-(flash|pro|argon)(-lite)?(-preview)?|claude-(opus|sonnet|haiku)-[0-9]+(-[0-9]+)?)$')
 MIN_VERTEX_MODELS = 5
 MIN_GEMINI_MODELS = 5
 CHANGELOG_KEEP = 30
@@ -216,7 +216,7 @@ def parse_vertex(html: str) -> dict:
         if re.search(r'priority|flex|batch', header):
             continue
         family = heading.lower()
-        is_gemini3 = family.startswith('gemini 3') and 'price (/1m tokens)' in header and 'region' in header
+        is_gemini3 = family.startswith(('gemini 3', 'gemini 4')) and 'price (/1m tokens)' in header and 'region' in header
         is_gemini25 = family.startswith('gemini 2.5') and 'token price' in header
         is_claude = 'claude' in family and 'price' in header
         if not (is_gemini3 or is_gemini25 or is_claude):

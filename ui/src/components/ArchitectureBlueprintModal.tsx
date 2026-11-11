@@ -702,12 +702,12 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
         {
           name: 'AM-RouteClaudeTarget', type: 'AssignMessage',
           purpose: 'Routes coding prompts to Anthropic Claude on Vertex when the persona product maps coding to Claude.',
-          businessPurpose: 'Sends coding work to Claude when your persona uses it (Opus for Engineering & IT, Haiku for Customer Support & Sales).',
+          businessPurpose: 'Sends coding work to Claude when your persona uses it (Haiku for Customer Support & Sales).',
           lines: {
             platform: 'Sets the Claude on Vertex target when the product maps coding to Claude.',
-            finance: 'Sends coding work to Claude: premium Opus for Engineering & IT, low-cost Haiku for Customer Support & Sales.',
-            ai_coe: 'Sends coding work to Claude where you chose it: Opus for Engineering & IT, Haiku for Customer Support & Sales.',
-            eng: 'Coding prompts go to Claude Opus on Vertex for Engineering & IT, same endpoint and key.',
+            finance: 'Sends coding work to Claude: low-cost Haiku for Customer Support & Sales.',
+            ai_coe: 'Sends coding work to Claude where you chose it: Haiku for Customer Support & Sales.',
+            eng: 'Coding prompts go to Gemini 4 Argon on Vertex for Engineering & IT, same endpoint and key.',
             analysts: 'Sends coding work to Claude when your team uses it.',
             support: 'Sends coding questions to Claude Haiku, a fast, low-cost model.',
           },
@@ -715,8 +715,8 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       ],
       talkingPoints: [
         'Developers call a single logical endpoint (/ai/v1/auto) without hardcoding model versions.',
-        'Persona-aware routing: each persona product maps the router category to its own model, e.g. coding goes to Claude Opus (Engineering & IT), Gemini Pro (Analysts) or Claude Haiku (Customer Support & Sales).',
-        'The TypeSafe AI JEV System One router classifies each prompt on intent (only on a cache miss), so coding work lands on Claude Opus 5.5 and trivial lookups on low-cost Flash-Lite.',
+        'Persona-aware routing: each persona product maps the router category to its own model, e.g. coding goes to Gemini 4 Argon (Engineering & IT), Gemini Pro (Analysts) or Claude Haiku (Customer Support & Sales).',
+        'The TypeSafe AI JEV System One router classifies each prompt on intent (only on a cache miss), so coding work lands on Gemini 4 Argon and trivial lookups on low-cost Flash-Lite.',
         'The category-to-model map lives on the API Product, so entitlements and model choices change without redeploying the proxy.',
       ],
       businessTitle: 'Picks the right model',
@@ -724,7 +724,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       businessBadge: 'Automatic model choice',
       businessTalkingPoints: [
         'Users just ask. Nobody has to know or pick a model name.',
-        'Each persona has its own choices, e.g. coding goes to Claude Opus (Engineering & IT), Gemini Pro (Analysts) or Claude Haiku (Customer Support & Sales).',
+        'Each persona has its own choices, e.g. coding goes to Gemini 4 Argon (Engineering & IT), Gemini Pro (Analysts) or Claude Haiku (Customer Support & Sales).',
         'Simple questions go to low-cost models; hard coding work goes to the strongest one.',
         'Admins change which model each persona uses in settings, with no IT project.',
       ],
@@ -744,7 +744,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           subtitle: 'Low-cost models for simple work',
           badge: 'Spend optimiser',
           points: [
-            'Simple questions go to low-cost Flash-Lite; only hard work goes to premium models like Claude Opus.',
+            'Simple questions go to low-cost Flash-Lite; only hard work goes to premium models like Gemini 4 Argon.',
             'Each team’s model choices set its cost profile, e.g. Claude Haiku keeps Customer Support & Sales replies cheap.',
             'Routing only runs when there is no reusable answer, so reuse savings come first.',
           ],
@@ -755,7 +755,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           badge: 'Model strategy',
           points: [
             'A router sorts each request: coding, deep reasoning, simple or general.',
-            'Your map picks the model per persona, e.g. coding: Claude Opus (Engineering & IT), Gemini Pro (Analysts), Claude Haiku (Customer Support & Sales).',
+            'Your map picks the model per persona, e.g. coding: Gemini 4 Argon (Engineering & IT), Gemini Pro (Analysts), Claude Haiku (Customer Support & Sales).',
             'Change a persona’s models in settings; users keep asking the same way.',
             'If the router is slow, the persona’s default model answers, so users are not blocked.',
           ],
@@ -766,7 +766,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           badge: 'x-gateway-model',
           points: [
             'Call /ai/v1/auto without a model. The response headers x-gateway-model and x-gateway-provider tell you what answered.',
-            'Coding prompts go to Claude Opus 5.5 for Engineering & IT; trivial lookups go to low-cost Flash-Lite.',
+            'Coding prompts go to Gemini 4 Argon for Engineering & IT; trivial lookups go to low-cost Flash-Lite.',
             'Router down or slow? You get the product default model after 2.5s, not an error.',
             'Model changes happen on the gateway, so your code does not change when models do.',
           ],
@@ -1172,7 +1172,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       talkingPoints: [
         'Agents send standard MCP JSON-RPC 2.0 messages over HTTP POST to one path, /mcp.',
         'The MCP handshake (initialize, ping) stays keyless; tools/list and tools/call need a valid key, or HTTP 401 and nothing else runs.',
-        'The same API key used on the AI Gateway identifies the agent and its persona through its Developer App.',
+        'The same API key used on AI Models identifies the agent and its persona through its Developer App.',
       ],
       businessTitle: 'Checks the assistant’s access key',
       businessSubtitle: 'Only known assistants can use business tools',
@@ -1187,7 +1187,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           subtitle: 'VerifyAPIKey on tools/list and tools/call',
           badge: 'Bad Key: 401',
           points: [
-            'All agents hit one proxy path, /mcp, with the same x-api-key they use on the AI Gateway.',
+            'All agents hit one proxy path, /mcp, with the same x-api-key they use on AI Models.',
             'VA-VerifyAPIKey runs on tools/list and tools/call: missing, invalid or revoked key returns 401 and nothing else runs.',
             'The persona comes from the Developer App; move an agent between personas by changing its app, not the proxy.',
           ],
@@ -1206,8 +1206,8 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           subtitle: 'Only known assistants can use tools',
           badge: 'Access key',
           points: [
-            'All assistants use one standard (MCP) to reach business tools, through one gateway.',
-            'Each assistant’s key tells the gateway which persona it is: Engineering & IT, Customer Support & Sales, or Analysts & Knowledge Workers.',
+            'All assistants use one standard (MCP) to reach business tools, through Apigee.',
+            'Each assistant’s key tells Apigee which persona it is: Engineering & IT, Customer Support & Sales, or Analysts & Knowledge Workers.',
           ],
         },
         eng: {
@@ -1216,7 +1216,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           badge: 'Bad key: 401',
           points: [
             'POST JSON-RPC 2.0 to /mcp: tools/list to discover, tools/call to execute.',
-            'Same API key as the AI Gateway. Missing or bad key: 401 oauth.v2.InvalidApiKey.',
+            'Same API key as AI Models. Missing or bad key: 401 oauth.v2.InvalidApiKey.',
             'No backend URLs, schemas or credentials in your agent code.',
           ],
         },
@@ -2055,7 +2055,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                     ? sp({
                         technical: 'Enterprise AI & Agent Platform — Solution Architecture',
                         business: 'How your AI requests are governed',
-                        platform: 'AI & MCP Gateway — Solution Architecture',
+                        platform: 'AI Models & MCP Tools — Solution Architecture',
                         finance: 'Where AI spend is counted and controlled',
                         ai_coe: 'Where model, access and safety are decided',
                         eng: 'What your request goes through',
@@ -2074,9 +2074,9 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                           support: 'What happened to your last reply',
                         })
                       : sp({
-                          technical: 'Enterprise AI & Tools Gateway Architecture Blueprint',
+                          technical: 'Enterprise AI & Tools Architecture Blueprint',
                           business: 'Every check your AI requests pass',
-                          platform: 'AI & Tools Gateway policy blueprint',
+                          platform: 'AI Models & MCP Tools policy blueprint',
                           finance: 'Every cost control on an AI request',
                           ai_coe: 'Every governance check on an AI request',
                           eng: 'Every step your request goes through',
@@ -2110,21 +2110,21 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                 {activeFlow === 'overview'
                   ? sp({
                       technical:
-                        'Follow one agent request through Apigee: every LLM call goes through the AI Gateway, every tool call through the MCP Gateway. Click a gateway to drill into its pipeline.',
+                        'Follow one agent request through Apigee: every LLM call goes through AI Models, every tool call through MCP Tools. Click a box to drill into its pipeline.',
                       business:
-                        'Follow one question from start to answer. Every AI answer and every business tool your assistant uses passes the same checks. Click a gateway to see them.',
+                        'Follow one question from start to answer. Every AI answer and every business tool your assistant uses passes the same checks. Click a box to see them.',
                       platform:
-                        'One agent loop through both proxies: LLM calls via ai-gateway-v1, tool calls via the MCP proxy. Click a gateway to see which policies run where.',
+                        'One agent loop through both proxies: LLM calls via ai-gateway-v1, tool calls via the MCP proxy. Click a box to see which policies run where.',
                       finance:
-                        'Follow one question from start to answer and see where its cost is checked, counted and charged. Click a gateway to see each control.',
+                        'Follow one question from start to answer and see where its cost is checked, counted and charged. Click a box to see each control.',
                       ai_coe:
-                        'Follow one question from start to answer and see where the model is chosen, access is checked and safety is applied. Click a gateway for detail.',
+                        'Follow one question from start to answer and see where the model is chosen, access is checked and safety is applied. Click a box for detail.',
                       eng:
-                        'Follow one agent loop: LLM calls to the AI Gateway, tool calls to the MCP Gateway, same key for both. Click a gateway for the status codes each step can return.',
+                        'Follow one agent loop: LLM calls to AI Models, tool calls to MCP Tools, same key for both. Click a box for the status codes each step can return.',
                       analysts:
-                        'Follow one question from start to answer and see where your data is screened and when an earlier answer can be reused. Click a gateway for detail.',
+                        'Follow one question from start to answer and see where your data is screened and when an earlier answer can be reused. Click a box for detail.',
                       support:
-                        'Follow one question from start to answer and see why the reply is safe to send and how it comes back fast. Click a gateway for detail.',
+                        'Follow one question from start to answer and see why the reply is safe to send and how it comes back fast. Click a box for detail.',
                     })
                   : viewMode === 'request-flow'
                     ? sp({
@@ -2236,7 +2236,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title={sp({
-                  technical: 'AI Gateway proxy pipeline',
+                  technical: 'AI Models proxy pipeline',
                   business: 'Checks on every AI answer',
                   platform: 'ai-gateway-v1 policy pipeline',
                   finance: 'Where AI spend is checked and counted',
@@ -2245,7 +2245,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                 })}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>AI Gateway</span>
+                <span>AI Models</span>
               </button>
               <button
                 type="button"
@@ -2259,7 +2259,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title={sp({
-                  technical: 'MCP Tools Gateway proxy pipeline',
+                  technical: 'MCP Tools proxy pipeline',
                   business: 'Checks on every business tool your assistant uses',
                   platform: 'MCP proxy policy pipeline',
                   finance: 'Controls on every business tool used',
@@ -2294,7 +2294,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
               }}
             />
           ) : (
-            /* Interactive Pipeline Flowchart (AI Gateway OR MCP Tools Gateway) */
+            /* Interactive Pipeline Flowchart (AI Models OR MCP Tools) */
             <>
               {/* Pipeline Steps Grid */}
               <div>
@@ -2310,7 +2310,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                           })
                         : activeFlow === 'ai-gateway'
                           ? sp({
-                              technical: 'AI Gateway Proxy Pipeline (PreFlow ➔ Target ➔ PostFlow)',
+                              technical: 'AI Models Proxy Pipeline (PreFlow ➔ Target ➔ PostFlow)',
                               business: 'Checks on every AI request, in order',
                               platform: 'ai-gateway-v1: PreFlow ➔ Target ➔ PostFlow',
                               finance: 'Cost controls on every AI request, in order',
@@ -2320,7 +2320,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
                               support: 'Checks on every reply, in order',
                             })
                           : sp({
-                              technical: 'MCP Tools Gateway Proxy Pipeline (API Key ➔ Tools Filter ➔ Rate Limit ➔ MCP Call ➔ REST)',
+                              technical: 'MCP Tools Proxy Pipeline (API Key ➔ Tools Filter ➔ Rate Limit ➔ MCP Call ➔ REST)',
                               business: 'Checks on every tool request, in order',
                               platform: 'MCP proxy: API key ➔ tools filter ➔ rate limit ➔ MCP call ➔ REST (optional)',
                               finance: 'Controls on every tool request, in order',

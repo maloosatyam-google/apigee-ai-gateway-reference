@@ -64,7 +64,7 @@ const UsageCard: React.FC<{ d: any }> = ({ d }) => {
   const rows: any[] = d?.rows || [];
   const byModel = d?.groupBy === 'model';
   return (
-    <Shell icon={<BarChart3 className="w-3.5 h-3.5 text-purple-600" />} title="AI Gateway usage" meta={metaFor(d)}>
+    <Shell icon={<BarChart3 className="w-3.5 h-3.5 text-purple-600" />} title="AI Models usage" meta={metaFor(d)}>
       <div className="grid grid-cols-4 gap-1.5">
         <Kpi label="Calls" value={int(t.calls)} />
         <Kpi label="Tokens" value={int(t.totalTokens)} />

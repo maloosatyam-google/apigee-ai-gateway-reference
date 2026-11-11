@@ -11,7 +11,7 @@ export const DEFAULT_PRODUCTS = {
   "Engineering and IT": {
     "name": "Engineering and IT",
     "displayName": "Engineering & IT",
-    "description": "Engineering & IT persona: every model including Claude Opus and Gemini Pro for coding and deep reasoning.",
+    "description": "Engineering & IT persona: every model including Gemini 4 Argon and Gemini Pro for coding and deep reasoning.",
     "approvalType": "auto",
     "environments": [
       "prod"
@@ -35,7 +35,7 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.coding",
-        "value": "claude-opus-5-5"
+        "value": "gemini-4-argon"
       },
       {
         "name": "routing.model.deep_reasoning",
@@ -162,11 +162,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/claude-opus-5-5:*",
+              "resource": "/models/gemini-4-argon:*",
               "methods": [
                 "POST"
               ],
-              "model": "claude-opus-5-5"
+              "model": "gemini-4-argon"
             }
           ],
           "llmTokenQuota": {

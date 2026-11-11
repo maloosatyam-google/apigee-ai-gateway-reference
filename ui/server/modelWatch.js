@@ -20,7 +20,7 @@
  */
 
 export const RATE_BANDS = Object.freeze({ lowMaxOutput: 0.3, highMinOutput: 5.0 });
-const TEXT_MODEL_RE = /^(gemini-[0-9][0-9.]*-(flash|pro)(-lite)?(-preview)?|claude-(opus|sonnet|haiku)-[0-9]+(-[0-9]+)?)$/;
+const TEXT_MODEL_RE = /^(gemini-[0-9][0-9.]*-(flash|pro|argon)(-lite)?(-preview)?|claude-(opus|sonnet|haiku)-[0-9]+(-[0-9]+)?)$/;
 
 /** Models the gateway uses outside the API products (the semantic cache embeds every prompt). */
 export const DEFAULT_EXTRA_IN_USE = (process.env.MODEL_WATCH_EXTRA_IN_USE || 'text-embedding-005')

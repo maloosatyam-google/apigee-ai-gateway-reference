@@ -216,24 +216,24 @@ const STEPS: Step[] = [
   },
   {
     kind: 'hop', path: 'agent-aigw', tone: 'request', tag: 'LLM request',
-    title: 'Agent calls the AI Gateway',
+    title: 'Agent calls Apigee (AI Models)',
     caption: 'Prompt + tool definitions, authenticated with the agent’s API key. No model keys in agent code.',
     lines: {
-      platform: { tag: 'LLM request', title: 'Agent calls the AI Gateway proxy', caption: 'Prompt + tool definitions with the agent’s API key. Provider credentials live in Apigee, so rotating them needs no agent redeploy.' },
-      eng: { tag: 'LLM request', title: 'Your call hits the AI Gateway', caption: 'One endpoint, your API key in the header, prompt + tool definitions in the body. No model keys in your code.' },
-      finance: { tag: 'AI request', title: 'Assistant asks the AI Gateway', caption: 'The request carries the team’s key, so every token that follows is charged to the right team.' },
-      ai_coe: { tag: 'AI request', title: 'Assistant asks the AI Gateway', caption: 'Every model request goes through one gateway, so your model and access rules apply to every team.' },
-      analysts: { tag: 'AI request', title: 'Assistant asks the AI Gateway', caption: 'Your question goes to the company gateway, not straight to an outside AI provider.' },
-      support: { tag: 'AI request', title: 'Assistant asks the AI Gateway', caption: 'Your question goes through the company gateway, which keeps replies safe and fast.' },
+      platform: { tag: 'LLM request', title: 'Agent calls the AI Models proxy', caption: 'Prompt + tool definitions with the agent’s API key. Provider credentials live in Apigee, so rotating them needs no agent redeploy.' },
+      eng: { tag: 'LLM request', title: 'Your call hits AI Models', caption: 'One endpoint, your API key in the header, prompt + tool definitions in the body. No model keys in your code.' },
+      finance: { tag: 'AI request', title: 'Assistant sends the AI request', caption: 'The request carries the team’s key, so every token that follows is charged to the right team.' },
+      ai_coe: { tag: 'AI request', title: 'Assistant sends the AI request', caption: 'Every model request goes through Apigee, so your model and access rules apply to every team.' },
+      analysts: { tag: 'AI request', title: 'Assistant sends your question', caption: 'Your question goes through company controls, not straight to an outside AI provider.' },
+      support: { tag: 'AI request', title: 'Assistant sends your question', caption: 'Your question goes through company controls, which keeps replies safe and fast.' },
     },
   },
   {
     kind: 'process', node: 'aigw', chips: AI_CHIPS,
-    title: 'AI Gateway applies policies',
+    title: 'AI Models policies apply',
     caption: 'Identity verified, prompt screened for injection / PII, cache checked (miss), token budget checked, best-fit model selected.',
     lines: {
-      platform: { title: 'AI Gateway policies execute', caption: 'API key verified (401), prompt sanitization (400 on injection / PII), semantic cache lookup (miss), token quota (429 if exhausted), then model selection.' },
-      eng: { title: 'Gateway checks your request', caption: 'Key validated (401 if bad), prompt screened (400 if blocked), cache checked (miss), token quota checked (429 if over), model picked for you.' },
+      platform: { title: 'AI Models policies execute', caption: 'API key verified (401), prompt sanitization (400 on injection / PII), semantic cache lookup (miss), token quota (429 if exhausted), then model selection.' },
+      eng: { title: 'Apigee checks your request', caption: 'Key validated (401 if bad), prompt screened (400 if blocked), cache checked (miss), token quota checked (429 if over), model picked for you.' },
       finance: { title: 'Cost controls run first', caption: 'Team identified for billing, misuse blocked before it costs anything, earlier answers reused when possible (none here), budget checked, cheapest model that fits chosen.' },
       ai_coe: { title: 'Access and safety checks', caption: 'Team access confirmed, prompt screened for injection and personal data, cache checked (miss), fair-use limit checked, approved model chosen for this team.' },
       analysts: { title: 'Your data is protected', caption: 'Confirms it is you, keeps confidential or personal data out of the prompt, looks for an earlier answer (none), checks your limit, picks the right model.' },
@@ -281,36 +281,36 @@ const STEPS: Step[] = [
   },
   {
     kind: 'hop', path: 'agent-mcpgw', tone: 'tool', tag: 'tools/call',
-    title: 'Agent calls the MCP Gateway',
+    title: 'Agent calls MCP Tools',
     caption: 'JSON-RPC tools/call getOrderStatus, same API key as the LLM call.',
     lines: {
-      platform: { tag: 'tools/call', title: 'Agent calls the MCP Gateway', caption: 'JSON-RPC tools/call getOrderStatus, same API key as the LLM call. One credential governs both proxies.' },
-      eng: { tag: 'tools/call', title: 'Your agent calls the MCP Gateway', caption: 'JSON-RPC tools/call getOrderStatus with the same API key you used for the LLM call.' },
-      finance: { tag: 'tool request', title: 'Assistant asks the Tools Gateway', caption: 'Same team key as the AI call, so tool usage is attributed to the same team.' },
-      ai_coe: { tag: 'tool request', title: 'Assistant asks the Tools Gateway', caption: 'Tool access runs through one gateway, with the same team identity as the model call.' },
-      analysts: { tag: 'tool request', title: 'Assistant asks the Tools Gateway', caption: 'It asks to use the order status lookup through the company gateway, never directly.' },
-      support: { tag: 'tool request', title: 'Assistant asks the Tools Gateway', caption: 'It asks to use the order status tool, with the same access key.' },
+      platform: { tag: 'tools/call', title: 'Agent calls the MCP Tools proxy', caption: 'JSON-RPC tools/call getOrderStatus, same API key as the LLM call. One credential governs both proxies.' },
+      eng: { tag: 'tools/call', title: 'Your agent calls MCP Tools', caption: 'JSON-RPC tools/call getOrderStatus with the same API key you used for the LLM call.' },
+      finance: { tag: 'tool request', title: 'Assistant calls MCP Tools', caption: 'Same team key as the AI call, so tool usage is attributed to the same team.' },
+      ai_coe: { tag: 'tool request', title: 'Assistant calls MCP Tools', caption: 'Tool access runs through Apigee, with the same team identity as the model call.' },
+      analysts: { tag: 'tool request', title: 'Assistant calls MCP Tools', caption: 'It asks to use the order status lookup through company controls, never directly.' },
+      support: { tag: 'tool request', title: 'Assistant calls MCP Tools', caption: 'It asks to use the order status tool, with the same access key.' },
     },
   },
   {
     kind: 'process', node: 'mcpgw', chips: MCP_CHIPS,
-    title: 'MCP Gateway applies policies',
+    title: 'MCP Tools policies apply',
     caption: 'API key checked, tools filtered to the persona’s product, rate limit checked, call forwarded to the MCP server, translated to REST for Apigee-hosted tools.',
     lines: {
-      platform: { title: 'MCP Gateway policies execute', caption: 'API key verified (401), tool on the persona product (401 if not), rate limit checked (429), MCP server called, JSON-RPC → REST for Apigee-hosted tools.' },
-      eng: { title: 'Gateway checks your tool call', caption: 'Key checked (401), tool must be on your product (401), rate limit checked (429), call forwarded to the MCP server, mapped to REST if Apigee hosts it.' },
+      platform: { title: 'MCP Tools policies execute', caption: 'API key verified (401), tool on the persona product (401 if not), rate limit checked (429), MCP server called, JSON-RPC → REST for Apigee-hosted tools.' },
+      eng: { title: 'Apigee checks your tool call', caption: 'Key checked (401), tool must be on your product (401), rate limit checked (429), call forwarded to the MCP server, mapped to REST if Apigee hosts it.' },
       finance: { title: 'Tool use is controlled', caption: 'Team identified, only tools approved for this team allowed, runaway call volumes capped, then the existing tool does the work.' },
       ai_coe: { title: 'Tool access is governed', caption: 'Assistant identified, only tools approved for this persona allowed, fair-use limit applied, then the in-house or partner tool runs.' },
-      analysts: { title: 'Tools Gateway protects data', caption: 'Checks who is asking, allows only the data tools your team is approved for, limits how often, then the tool answers.' },
-      support: { title: 'Tools Gateway runs checks', caption: 'Checks who is asking, confirms your team may use this tool, limits how often, then the service tool answers.' },
+      analysts: { title: 'MCP Tools protects data', caption: 'Checks who is asking, allows only the data tools your team is approved for, limits how often, then the tool answers.' },
+      support: { title: 'MCP Tools runs checks', caption: 'Checks who is asking, confirms your team may use this tool, limits how often, then the service tool answers.' },
     },
   },
   {
     kind: 'hop', path: 'mcpgw-rest', tone: 'tool', tag: 'REST call',
     title: 'Apigee-hosted MCP calls the REST API',
-    caption: 'The gateway’s last step is the Apigee-hosted MCP server: it turns the tool call into a call to the existing Customer Service REST API. No MCP server to build or run.',
+    caption: 'The proxy’s last step is the Apigee-hosted MCP server: it turns the tool call into a call to the existing Customer Service REST API. No MCP server to build or run.',
     lines: {
-      platform: { tag: 'REST call', title: 'Apigee-hosted MCP → REST', caption: 'Last MCP Gateway step: tool name and arguments map to the REST URL, verb and parameters of the private Cloud Run API; arguments are schema-checked (-32602). Refunds over $50 get 403 REFUND_LIMIT.' },
+      platform: { tag: 'REST call', title: 'Apigee-hosted MCP → REST', caption: 'Last MCP Tools step: tool name and arguments map to the REST URL, verb and parameters of the private Cloud Run API; arguments are schema-checked (-32602). Refunds over $50 get 403 REFUND_LIMIT.' },
       eng: { tag: 'REST call', title: 'Translated to a REST call', caption: 'Apigee hosts the MCP server: getOrderStatus becomes a GET on the existing Customer Service API. No MCP server code; bad arguments return JSON-RPC -32602.' },
       finance: { tag: 'lookup', title: 'The existing system is asked', caption: 'Apigee turns the existing system into an AI tool, so there is no new build or running cost.' },
       ai_coe: { tag: 'lookup', title: 'The existing system is asked', caption: 'An existing company API becomes an AI tool without a new integration project. Refunds over $50 still need a supervisor.' },
@@ -334,9 +334,9 @@ const STEPS: Step[] = [
   {
     kind: 'hop', path: 'mcpgw-agent', tone: 'response', tag: 'tool result',
     title: 'Tool result back to the agent',
-    caption: 'The call is logged with the tool name and caller for the Tools Gateway analytics.',
+    caption: 'The call is logged with the tool name and caller for MCP Tools analytics.',
     lines: {
-      platform: { tag: 'tool result', title: 'Tool result back to the agent', caption: 'Logged with tool name and caller in Tools Gateway analytics; use it to trace failed or throttled calls.' },
+      platform: { tag: 'tool result', title: 'Tool result back to the agent', caption: 'Logged with tool name and caller in MCP Tools analytics; use it to trace failed or throttled calls.' },
       eng: { tag: 'tool result', title: 'Tool result back to your agent', caption: 'Returned as a JSON-RPC result. The call is logged with the tool name and your key for debugging.' },
       finance: { tag: 'result', title: 'Result back to the assistant', caption: 'Each tool call is logged by team, ready for chargeback and reporting.' },
       ai_coe: { tag: 'result', title: 'Result back to the assistant', caption: 'Who used which tool is recorded, for audit and adoption tracking.' },
@@ -346,10 +346,10 @@ const STEPS: Step[] = [
   },
   {
     kind: 'hop', path: 'agent-aigw', tone: 'request', tag: 'LLM + tool result',
-    title: 'Agent sends the tool result to the AI Gateway',
+    title: 'Agent sends the tool result to AI Models',
     caption: 'Second LLM turn: the conversation now includes the tool response.',
     lines: {
-      platform: { tag: 'LLM + tool result', title: 'Second LLM turn to the AI Gateway', caption: 'The conversation now includes the tool response; the same proxy and policies handle every turn.' },
+      platform: { tag: 'LLM + tool result', title: 'Second LLM turn to AI Models', caption: 'The conversation now includes the tool response; the same proxy and policies handle every turn.' },
       eng: { tag: 'LLM + tool result', title: 'Your agent sends the tool result', caption: 'Second LLM call: the conversation now includes the tool response, same endpoint and key.' },
       finance: { tag: 'AI request + data', title: 'Assistant sends the data back', caption: 'Second model call: it is metered and charged just like the first.' },
       ai_coe: { tag: 'AI request + data', title: 'Assistant sends the data back', caption: 'Second round: the model gets the order data it asked for.' },
@@ -399,10 +399,10 @@ const STEPS: Step[] = [
   {
     kind: 'hop', path: 'aigw-agent', tone: 'response', tag: 'final answer',
     title: 'Answer returned to the agent',
-    caption: 'Tokens metered; spend and model usage appear in the AI Gateway analytics.',
+    caption: 'Tokens metered; spend and model usage appear in AI Models analytics.',
     lines: {
-      platform: { tag: 'final answer', title: 'Answer returned, tokens metered', caption: 'Tokens metered; spend and model usage appear in AI Gateway analytics for alerting and capacity planning.' },
-      eng: { tag: 'final answer', title: 'Answer returned to your agent', caption: 'Tokens counted against your quota; latency and usage show in the AI Gateway analytics.' },
+      platform: { tag: 'final answer', title: 'Answer returned, tokens metered', caption: 'Tokens metered; spend and model usage appear in AI Models analytics for alerting and capacity planning.' },
+      eng: { tag: 'final answer', title: 'Answer returned to your agent', caption: 'Tokens counted against your quota; latency and usage show in AI Models analytics.' },
       finance: { tag: 'answer', title: 'Spend recorded, answer returned', caption: 'The cost is charged to the team and shows in the Analytics & Cost dashboard.' },
       ai_coe: { tag: 'answer', title: 'Answer back to the assistant', caption: 'Model usage by team shows in the Analytics & Cost dashboard.' },
       analysts: { tag: 'answer', title: 'Answer back to the assistant', caption: 'Similar questions later can reuse this answer, so they come back faster and cost less.' },
@@ -755,7 +755,7 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
         ? sp({ technical: 'Tool call', eng: 'Tool call', finance: 'Tool use', ai_coe: 'Tool use', analysts: 'Data lookup', support: 'Data lookup' })
         : sp({ technical: 'Response', eng: 'Response', finance: 'Answer', ai_coe: 'Answer', analysts: 'Answer', support: 'Reply' });
 
-  const mcpTitle = sp({ technical: 'MCP Gateway', eng: 'MCP Gateway', business: 'Tools Gateway' });
+  const mcpTitle = sp({ technical: 'MCP Tools', eng: 'MCP Tools', business: 'MCP Tools' });
 
   return (
     <div className="space-y-3">
@@ -804,12 +804,12 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
         <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 bg-white p-2 flex items-center justify-center">
           <svg viewBox="0 0 1010 520" className="w-full h-auto max-h-[58vh]" role="img"
             aria-label={sp({
-              technical: 'Animated request flow from user to agent, AI Gateway and MCP Gateway proxies, Gemini on Vertex AI and other models, an Apigee-hosted MCP server with its REST API, a self-hosted MCP server and 3rd-party MCP servers',
-              eng: 'Animated flow of your request from app to agent, AI Gateway, Gemini or another model, MCP Gateway, and Apigee-hosted, self-hosted or 3rd-party MCP servers',
-              finance: 'Animated flow showing where each question is costed: assistant, AI Gateway, Gemini or another model, Tools Gateway, and in-house or 3rd-party tools',
-              ai_coe: 'Animated flow showing where model access and safety are checked: assistant, AI Gateway, Gemini or another model, Tools Gateway, and in-house or 3rd-party tools',
-              analysts: 'Animated flow of your question through the assistant, AI Gateway, the AI model, Tools Gateway, and the company and 3rd-party tools',
-              support: 'Animated flow of your question through the assistant, AI Gateway, the AI model, Tools Gateway, and the company and 3rd-party tools',
+              technical: 'Animated request flow from user to agent, AI Models and MCP Tools proxies, Gemini on Vertex AI and other models, an Apigee-hosted MCP server with its REST API, a self-hosted MCP server and 3rd-party MCP servers',
+              eng: 'Animated flow of your request from app to agent, AI Models, Gemini or another model, MCP Tools, and Apigee-hosted, self-hosted or 3rd-party MCP servers',
+              finance: 'Animated flow showing where each question is costed: assistant, AI Models, Gemini or another model, MCP Tools, and in-house or 3rd-party tools',
+              ai_coe: 'Animated flow showing where model access and safety are checked: assistant, AI Models, Gemini or another model, MCP Tools, and in-house or 3rd-party tools',
+              analysts: 'Animated flow of your question through the assistant, AI Models, the AI model, MCP Tools, and the company and 3rd-party tools',
+              support: 'Animated flow of your question through the assistant, AI Models, the AI model, MCP Tools, and the company and 3rd-party tools',
             })}>
             {/* Apigee boundary */}
             <rect x={425} y={6} width={330} height={508} rx={20} fill="none" stroke="#94a3b8" strokeDasharray="6 5" />
@@ -843,7 +843,7 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
             {nodeBox('agent', 222, 185, 150, 160, brandViolet, Bot,
               sp({ technical: 'Agent', eng: 'Agent', business: 'Assistant' }),
               sp({ technical: 'ADK agent runtime', eng: 'Your ADK agent', finance: 'Works for the team', ai_coe: 'Uses approved AI', analysts: 'Works for you', support: 'Works for you' }))}
-            {gatewayBox('aigw', 20, brandBlue, Sparkles, 'AI Gateway', AI_CHIPS, 'ai-gateway')}
+            {gatewayBox('aigw', 20, brandBlue, Sparkles, 'AI Models', AI_CHIPS, 'ai-gateway')}
             {gatewayBox('mcpgw', 285, brandCyan, Terminal, mcpTitle, MCP_CHIPS, 'mcp-gateway')}
             {/* Model backends behind the AI Gateway (aligned with its box, 20-240) */}
             {logoNode('vertex', 820, 20, 180, 104, '#059669',
@@ -913,12 +913,12 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-blue-300 text-blue-700 hover:bg-blue-50 cursor-pointer">
                 <Sparkles className="w-3.5 h-3.5" />{' '}
                 {sp({
-                  technical: 'AI Gateway policies',
-                  eng: 'AI Gateway pipeline',
-                  finance: 'AI Gateway cost checks',
-                  ai_coe: 'AI Gateway controls',
-                  analysts: 'AI Gateway checks',
-                  support: 'AI Gateway checks',
+                  technical: 'AI Models policies',
+                  eng: 'AI Models pipeline',
+                  finance: 'AI Models cost checks',
+                  ai_coe: 'AI Models controls',
+                  analysts: 'AI Models checks',
+                  support: 'AI Models checks',
                 })}{' '}
                 <ArrowRight className="w-3 h-3" />
               </button>
@@ -926,12 +926,12 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-cyan-300 text-cyan-700 hover:bg-cyan-50 cursor-pointer">
                 <Terminal className="w-3.5 h-3.5" />{' '}
                 {sp({
-                  technical: 'MCP Gateway policies',
-                  eng: 'MCP Gateway pipeline',
-                  finance: 'Tools Gateway cost checks',
-                  ai_coe: 'Tools Gateway controls',
-                  analysts: 'Tools Gateway checks',
-                  support: 'Tools Gateway checks',
+                  technical: 'MCP Tools policies',
+                  eng: 'MCP Tools pipeline',
+                  finance: 'MCP Tools cost checks',
+                  ai_coe: 'MCP Tools controls',
+                  analysts: 'MCP Tools checks',
+                  support: 'MCP Tools checks',
                 })}{' '}
                 <ArrowRight className="w-3 h-3" />
               </button>

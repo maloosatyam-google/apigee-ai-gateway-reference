@@ -778,15 +778,33 @@ async function proxyRequest(req, res, targetUrl) {
       }
     });
 
+    const contentType = String(proxyRes.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/event-stream') && proxyRes.body) {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('X-Accel-Buffering', 'no');
+      if (typeof res.flushHeaders === 'function') {
+        res.flushHeaders();
+      }
+      for await (const chunk of proxyRes.body) {
+        res.write(Buffer.from(chunk));
+      }
+      res.end();
+      return;
+    }
+
     const responseBody = await proxyRes.arrayBuffer();
     const buffer = Buffer.from(responseBody);
     res.setHeader('Content-Length', String(buffer.length));
     res.end(buffer);
   } catch (err) {
     console.error(`[Server] Proxy error to ${targetUrl}:`, err.message);
-    res.statusCode = 500;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ error: err.message }));
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: err.message }));
+    } else {
+      res.end();
+    }
   }
 }
 

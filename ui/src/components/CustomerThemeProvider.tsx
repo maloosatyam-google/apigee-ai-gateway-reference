@@ -217,7 +217,7 @@ export const CustomerThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     const base = originals.current;
-    document.title = isDefault ? base?.title || document.title : `${theme.name} · AI & Tools Gateway`;
+    document.title = isDefault ? base?.title || document.title : `${theme.name} · AI & Tools Showcase`;
     const icon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
     if (icon) {
       const nextIcon = isDefault ? base?.favicon : logoSrc;

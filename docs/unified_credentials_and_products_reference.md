@@ -104,7 +104,7 @@ Product definitions live in
 
 | File | `name` | Group type | `apiSource` | Attributes |
 | --- | --- | --- | --- | --- |
-| [engineering_and_it.json](../apigee/products/engineering_and_it.json) | Engineering and IT | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Engineering & IT`, `developer.budget.limit=20000000` ($20/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=claude-opus-5-5`, `routing.model.deep_reasoning=gemini-3.1-pro-preview`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-3.6-flash` |
+| [engineering_and_it.json](../apigee/products/engineering_and_it.json) | Engineering and IT | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Engineering & IT`, `developer.budget.limit=20000000` ($20/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=gemini-4-argon`, `routing.model.deep_reasoning=gemini-3.1-pro-preview`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-3.6-flash` |
 | [analysts_and_knowledge_workers.json](../apigee/products/analysts_and_knowledge_workers.json) | Analysts and Knowledge Workers | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Analysts & Knowledge Workers`, `developer.budget.limit=10000000` ($10/mo), `.interval=1`, `.timeunit=month`, `routing.model.{coding,deep_reasoning}=gemini-3.1-pro-preview`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-3.6-flash` |
 | [customer_support_and_sales.json](../apigee/products/customer_support_and_sales.json) | Customer Support and Sales | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Customer Support & Sales`, `developer.budget.limit=5000000` ($5/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=claude-haiku-5-5`, `routing.model.deep_reasoning=gemini-3.1-pro-preview`, `routing.model.general=gemini-3.6-flash`, `routing.model.simple=gemini-3.5-flash-lite` |
 | [customer_service_tools_mcp.json](../apigee/products/customer_service_tools_mcp.json) | Customer Service Tools MCP | `payloadOperationGroup` | `mcp` | `access=private` |
@@ -146,11 +146,11 @@ and `/auto:*` for `/auto:generateContent`; see [§2.4](#24-resource-patterns-and
 | 4 | `/models/gemini-3.6-flash:*` | `gemini-3.6-flash` | 10000 | 1 minute |
 | 5 | `/models/gemini-3.1-pro-preview:*` | `gemini-3.1-pro-preview` | 10000 | 1 minute |
 | 6 | **`/models/claude-haiku-5-5:*`** | `claude-haiku-5-5` | **300** | 1 minute |
-| 7 | `/models/claude-opus-5-5:*` | `claude-opus-5-5` | 10000 | 1 minute |
+| 7 | `/models/gemini-4-argon:*` | `gemini-4-argon` | 10000 | 1 minute |
 | 8 | `/models/gemini-3.8-flash:*` | `gemini-3.8-flash` | 10000 | 1 minute |
 
 Source: [engineering_and_it.json](../apigee/products/engineering_and_it.json).
-Engineering & IT is entitled to **every** model and is the only persona with Opus. It is the
+Engineering & IT is entitled to **every** model and is the only persona with Gemini 4 Argon. It is the
 AI product on every per-SSO-user `Unified Admin <handle> App`.
 
 ### 2.2 Analysts & Knowledge Workers — per-model token quotas
@@ -226,8 +226,7 @@ both configs change together.
 
 > [!NOTE]
 > They are two counters, so a caller can spend the full limit on `/auto` **and** again
-> on `/auto:*` in the same window. `/auto:streamGenerateContent` is **not** supported
-> (refused by `RF-StreamingNotSupported`).
+> on `/auto:*` in the same window. `/auto:*` entitles both `/auto:generateContent` and `/auto:streamGenerateContent?alt=sse`.
 
 Apigee glob rules that drive these shapes:
 
@@ -466,7 +465,7 @@ What the committed product configuration and policy source authorise:
 | `gemini-2.5-flash` | **retired — 401** | **retired — 401** | **retired — 401** | `VA-VerifyAPIKey` (entitled by no product) |
 | `claude-haiku-5-5` | allowed, **300 tok/min** (demo cap) | **not in product** → 401 | allowed, **300 tok/min** (demo cap) | `VA-VerifyAPIKey` + `LTQ-TokenEnforce` (429) |
 | `gemini-3.1-pro-preview` | allowed, 10000 tok/min | allowed, 5000 tok/min | **not in product** → 401 | `VA-VerifyAPIKey` |
-| `claude-opus-5-5` | allowed, 10000 tok/min | **not in product** → 401 | **not in product** → 401 | `VA-VerifyAPIKey` |
+| `gemini-4-argon` | allowed, 10000 tok/min | **not in product** → 401 | **not in product** → 401 | `VA-VerifyAPIKey` |
 | `gemini-2.5-pro` | **not in any product** → 401 | **not in any product** → 401 | **not in any product** → 401 | `VA-VerifyAPIKey` |
 | `auto` (`/auto`, `/auto:generateContent`; equal quota on each) | allowed, 100000 tok/min | allowed, 60000 tok/min | allowed, 40000 tok / 2 min | `VA-VerifyAPIKey` + `SC-ModelRouter` + `JS-AutoRouting` |
 | Monthly budget (`developer.budget.limit`) | $20 (`20000000`) | $10 (`10000000`) | $5 (`5000000`) | `QC-EnforceBudgetLimit` + `RF-BudgetExceeded` (429) |
@@ -487,8 +486,7 @@ gateways.
 The PreFlow takes the caller's identity from the JWT `email` claim; without it,
 `RF-MissingUserEmail` returns 401. The AI Gateway does not accept an `X-User-Email` header as
 identity: a request bearing only that header gets 401. `VA-VerifyAPIKey` runs
-**before** `SUP-UserPrompt` (Model Armor), with only `RF-StreamingNotSupported` between
-them, so an unauthenticated or unentitled caller gets 401 before any billable
+**before** `SUP-UserPrompt` (Model Armor), so an unauthenticated or unentitled caller gets 401 before any billable
 Model Armor screen runs
 ([default.xml#L21-L53](../apigee/proxies/ai-gateway-v1/apiproxy/proxies/default.xml#L21-L53)).
 
@@ -528,7 +526,7 @@ resolves to decides the model.
 
 | Router category | Engineering & IT | Analysts & Knowledge Workers | Customer Support & Sales |
 | --- | --- | --- | --- |
-| `coding` | `claude-opus-5-5` (provider `anthropic`) | `gemini-3.1-pro-preview` | `claude-haiku-5-5` (provider `anthropic`) |
+| `coding` | `gemini-4-argon` (provider `google`) | `gemini-3.1-pro-preview` | `claude-haiku-5-5` (provider `anthropic`) |
 | `deep_reasoning` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` |
 | `simple` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
 | `general` | `gemini-3.6-flash` | `gemini-3.6-flash` | `gemini-3.6-flash` |
@@ -667,8 +665,9 @@ USD per 1M tokens (entries for models no product entitles are omitted here):
 | `gemini-3.5-flash-lite` | 0.30 | 2.50 |
 | `gemini-3.5-flash` | 1.50 | 9.00 |
 | `gemini-3.1-pro-preview` | 2.00 | 12.00 |
+| `gemini-4-argon` | 2.00 | 10.00 |
 | `claude-haiku-5-5` | 0.10 | 0.50 |
-| `claude-opus-5-5` | 4.00 | 20.00 |
+| `claude-opus-5-5` *(retired from products; kept for historical analytics)* | 4.00 | 20.00 |
 | `default` | 0.15 | 0.60 |
 
 > [!NOTE]
@@ -1016,16 +1015,16 @@ UI labels below are quoted as they render.
   **Auto Routing**, **Token Limits**, **Semantic Cache**, **Direct LLM**
   ([defaultSettings.ts#L390-L451](../ui/src/services/defaultSettings.ts#L390-L451)).
 - Model dropdown values, in order: `auto`, `gemini-3.5-flash-lite`,
-  `gemini-3.6-flash`, `gemini-3.1-pro-preview`, `gemini-2.5-pro`,
-  `claude-haiku-5-5`, `claude-opus-5-5`
+  `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`, `gemini-2.5-pro`,
+  `claude-haiku-5-5`, `gemini-4-argon`
   ([defaultSettings.ts#L252-L265](../ui/src/services/defaultSettings.ts#L252-L265)).
   Each entry renders with a tag: `Intelligent Routing`, `Rate Limited (300 tok/min)`,
-  `Flash Lite`, `Flash`, `Pro Preview`, `Restricted (Not Entitled)`, `Claude Haiku`,
-  `Claude Opus`.
+  `Flash Lite`, `Flash`, `Pro Preview`, `Restricted (Not Entitled)`,
+  `Gemini 4 Argon`.
 
 > [!NOTE]
 > Not every dropdown entry is usable by every persona.
-> `claude-opus-5-5` is Engineering & IT only; `gemini-3.1-pro-preview` is not
+> `gemini-4-argon` is Engineering & IT only; `gemini-3.1-pro-preview` is not
 > in Customer Support & Sales; `claude-haiku-5-5` is not in Analysts & Knowledge
 > Workers; and `gemini-2.5-pro` is entitled by no product at all. Select one on a
 > persona that lacks it (or `gemini-2.5-pro` on any key) to demonstrate an entitlement
@@ -1058,13 +1057,13 @@ UI labels below are quoted as they render.
 
 1. Switch persona to **Customer Support & Sales**, select `gemini-3.5-flash-lite`, send
    any prompt → **HTTP 200**. The trace viewer shows prompt/candidate tokens and cost headers.
-2. Still as **Customer Support & Sales**, switch to `claude-opus-5-5` and send.
+2. Still as **Customer Support & Sales**, switch to `gemini-4-argon` and send.
    `Customer Support and Sales` has no operation matching
-   `/models/claude-opus-5-5:*`, so `VA-VerifyAPIKey` rejects with **HTTP 401**
+   `/models/gemini-4-argon:*`, so `VA-VerifyAPIKey` rejects with **HTTP 401**
    (`InvalidApiKeyForGivenResource`). Switching to **Analysts & Knowledge Workers** gives
-   the same 401 for Opus (that product tops out at `gemini-3.1-pro-preview`).
+   the same 401 for Argon (that product tops out at `gemini-3.1-pro-preview`).
 3. Switch persona to **Engineering & IT** and resend. `Engineering and IT` grants
-   `/models/claude-opus-5-5:*` explicitly → **HTTP 200**.
+   `/models/gemini-4-argon:*` explicitly → **HTTP 200**.
 4. Run the stronger variant: the **Unauthorized** chip's step-2 preset
    *"Unauthorized Model: Entitlement Block (401)"* (`model-forbidden`, badge
    `Restricted Model`) forces `activeUser: 'admin'` and `model: 'gemini-2.5-pro'`
@@ -1083,9 +1082,9 @@ UI labels below are quoted as they render.
    performance between asynchronous event streaming versus synchronous gRPC
    microservices."* → routed to `gemini-3.1-pro-preview`.
 4. Send the coding preset *"Write a Python function to validate JWT tokens and decode
-   user claims."* → routed to `claude-opus-5-5` via the Anthropic `RouteRule`.
+   user claims."* → routed to `gemini-4-argon`.
 5. Switch persona and resend the coding prompt: on **Analysts & Knowledge Workers** it routes to
-   `gemini-3.1-pro-preview` instead of Opus; on **Customer Support & Sales** it routes to
+   `gemini-3.1-pro-preview` instead of Argon; on **Customer Support & Sales** it routes to
    `claude-haiku-5-5`. The deep-reasoning prompt goes to `gemini-3.1-pro-preview` on
    all three personas: Customer Support & Sales uses fast, low-cost models for everything
    else and Pro only for questions that need deep reasoning (Agent Showcase scenario 8).
@@ -1094,11 +1093,11 @@ UI labels below are quoted as they render.
 ### Act 5 — Semantic caching
 
 1. As **Engineering & IT**, click the **Semantic Cache** chip (badge `Miss → Hit`). It sets
-   `useCache: true`, `model: 'claude-opus-5-5'` (Engineering & IT only, so the
-   UI switches to that persona if the current one lacks Opus), and the client adds the `use-cache: true` header. Both steps are sent
+   `useCache: true`, `model: 'gemini-4-argon'` (Engineering & IT only, so the
+   UI switches to that persona if the current one lacks Argon), and the client adds the `use-cache: true` header. Both steps are sent
    stateless (no chat history).
 2. Step 1 ("Semantic Cache (Seed Cache)") sends the zero-trust payments-architecture prompt →
-   cache miss, live Opus inference (~14 s, ~$0.08), response populated into the vector cache by
+   cache miss, live Gemini 4 Argon inference, response populated into the vector cache by
    `SCP-Semantic-Cache-Populate`.
 3. Step 2 ("Semantic Cache (Instant Hit)") sends a semantically equivalent reworded
    prompt → served by `SCL-Semantic-Cache-Lookup` in ~1 s. `flow.cached` becomes `"true"`, so
@@ -1193,7 +1192,7 @@ the act reproduces on either persona. Analysts & Knowledge Workers does not gran
 | Item | Behaviour |
 | --- | --- |
 | `LTQ-TokenEnforce` coverage | Only wired to `claude-haiku-5-5` via `LLMTokenLimitFlow`; other models are metered but not request-blocked |
-| `:streamGenerateContent` | Not supported: returns 501 `UNIMPLEMENTED` via `RF-StreamingNotSupported` |
+| `:streamGenerateContent` | Supported on `/auto:streamGenerateContent?alt=sse` and `/models/{model}:streamGenerateContent?alt=sse` via Apigee `EventFlow` (`JS-ProcessStreamEvent`, `LTQ-TokenCount`, `SMR-SanitizeModelResponse`, `JS-AppendStreamTelemetry`, `DC-ModelAnalytics`) |
 | `/models/auto` | Not entitled by any product and not routed; `OAS-ValidateRequest` rejects it with 400. Call bare `/auto` |
 | Custom product attribute propagation | A custom attribute such as `developer.budget.limit` resolves at `verifyapikey.VA-VerifyAPIKey.apiproduct.developer.budget.limit` (`.interval` and `.timeunit` too). Changes take ~10 s and reach message processors unevenly; poll until the change is observed instead of waiting a fixed time |
 | `ratelimit.<policy>.exceeded` | This variable does not exist; referencing it returns null and evaluates to false. Use `.failed` together with `.exceed.count` |

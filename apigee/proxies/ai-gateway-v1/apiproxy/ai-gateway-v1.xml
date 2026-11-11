@@ -23,6 +23,7 @@
     <Policy>EV-ExtractBearerToken</Policy>
     <Policy>EV-ModelResponse</Policy>
     <Policy>EV-RequestDetails</Policy>
+    <Policy>JS-AppendStreamTelemetry</Policy>
     <Policy>JS-AuditBudgetAccounting</Policy>
     <Policy>JS-TokenQuotaThreshold</Policy>
     <Policy>JS-AutoRouting</Policy>
@@ -30,6 +31,7 @@
     <Policy>JS-ClaudeRequestPrep</Policy>
     <Policy>JS-ExtractPromptAndModel</Policy>
     <Policy>JS-FormatClaudeResponse</Policy>
+    <Policy>JS-ProcessStreamEvent</Policy>
     <Policy>KVM-GetModelRates</Policy>
     <Policy>KVM-GetRouterCredentials</Policy>
     <Policy>LTQ-TokenCount</Policy>
@@ -40,7 +42,6 @@
     <Policy>QC-DeductBudget</Policy>
     <Policy>QC-EnforceBudgetLimit</Policy>
     <Policy>RF-BudgetExceeded</Policy>
-    <Policy>RF-StreamingNotSupported</Policy>
     <Policy>RF-MissingUserEmail</Policy>
     <Policy>SC-ModelRouter</Policy>
     <Policy>SCL-Semantic-Cache-Lookup</Policy>
@@ -50,12 +51,14 @@
     <Policy>VA-VerifyAPIKey</Policy>
   </Policies>
   <Resources>
+    <Resource>jsc://AppendStreamTelemetry.js</Resource>
     <Resource>jsc://AuditBudgetAccounting.js</Resource>
     <Resource>jsc://AutoRouting.js</Resource>
     <Resource>jsc://CalculateCost.js</Resource>
     <Resource>jsc://ClaudeRequestPrep.js</Resource>
     <Resource>jsc://ExtractPromptAndModel.js</Resource>
     <Resource>jsc://FormatClaudeResponse.js</Resource>
+    <Resource>jsc://ProcessStreamEvent.js</Resource>
     <Resource>jsc://TokenQuotaThreshold.js</Resource>
     <Resource>oas://openapi.yaml</Resource>
   </Resources>

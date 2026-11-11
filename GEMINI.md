@@ -8,7 +8,7 @@ This repository is an enterprise demonstration and development platform for:
 5. **Interactive Demo UI**: React + Vite + Tailwind playground with real-time gateway trace inspection, token/latency/cost metrics, and live policy toggles.
 
 > [!NOTE]
-> **Active models:** `gemini-3.5-flash-lite` (`simple`), `gemini-3.6-flash` (`general`), `gemini-3.8-flash`, `gemini-3.1-pro-preview` (`deep_reasoning`), and Anthropic `claude-haiku-5-5` / `claude-opus-5-5` on Vertex AI's global endpoint.
+> **Active models:** `gemini-3.5-flash-lite` (`simple`), `gemini-3.6-flash` (`general`), `gemini-3.8-flash`, `gemini-3.1-pro-preview` (`deep_reasoning`), `gemini-4-argon` (`coding` on Engineering & IT), and Anthropic `claude-haiku-5-5` on Vertex AI's global endpoint.
 >
 > **Token-quota demo:** `claude-haiku-5-5` at **300 tokens/min** on the Engineering & IT and Customer Support & Sales products, enforced by `LLMTokenLimitFlow`. `JS-FormatClaudeResponse` populates `usageMetadata.totalTokenCount` in the target response flow before `LTQ-TokenCount` reads it in PostFlow.
 >
@@ -53,7 +53,7 @@ This repository is an enterprise demonstration and development platform for:
 
 7. **Entitlements & Resource Globs**: Grant each model explicitly by name (`/models/<model>:*`). Apigee's `*` matches within a single path segment and requires at least one trailing character, so `/auto` and `/auto:*` are declared as separate `operationConfigs` with equal quotas, and each `operationConfig` contains exactly one `llmOperation`.
 
-8. **Unified AI Ingress Surface**: `ai-gateway-v1` exposes `POST /ai/v1/auto` and `POST /ai/v1/models/{model}:generateContent` using the Gemini `contents` payload format for both Gemini and Claude models (`JS-ClaudeRequestPrep` and `JS-FormatClaudeResponse` translate requests, responses, tool calls, and signed thinking blocks).
+8. **Unified AI Ingress Surface**: `ai-gateway-v1` exposes `POST /ai/v1/auto` (plus `:generateContent` and `:streamGenerateContent`) and `POST /ai/v1/models/{model}:{generateContent|streamGenerateContent}` using the Gemini `contents` payload format for both Gemini and Claude models (`JS-ClaudeRequestPrep` and `JS-FormatClaudeResponse` translate requests, responses, tool calls, and signed thinking blocks; TargetEndpoint `<EventFlow content-type="text/event-stream">` governs SSE streams via `JS-ProcessStreamEvent`, `LTQ-TokenCount`, `SMR-SanitizeModelResponse`, `JS-AppendStreamTelemetry`, and `DC-ModelAnalytics`).
 
 9. **Ask Apigee Sandbox Isolation**: The Admin Console's Ask Apigee assistant (`ui/server/adminAgentService.js`) writes only to `(Dev)` product clones pinned to the `dev` environment (`assertWritableDevProduct` + `assertDevOnlyEnvironments`). Production product changes go through pull requests against `apigee/products/`.
 

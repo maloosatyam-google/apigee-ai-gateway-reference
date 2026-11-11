@@ -28,7 +28,7 @@ test('Customer Support & Sales keeps the 300-token Haiku quota for the token dem
 
 test('persona entitlements: Engineering has everything, Analysts no Claude, Support only fast models', () => {
   const eng = modelsOf(ENGINEERING);
-  for (const m of ['gemini-3.1-pro-preview', 'claude-opus-5-5', 'claude-haiku-5-5', 'gemini-3.8-flash']) {
+  for (const m of ['gemini-3.1-pro-preview', 'gemini-4-argon', 'claude-haiku-5-5', 'gemini-3.8-flash']) {
     assert.ok(eng.includes(m), `Engineering & IT must include ${m}`);
   }
   const analysts = modelsOf(ANALYSTS);
@@ -53,7 +53,7 @@ test('Router target model attribute mappings exist for all 4 intents on every pe
       assert.ok(attr(p, `routing.model.${k}`), `${p.name}: routing.model.${k}`);
     }
   }
-  assert.equal(attr(ENGINEERING, 'routing.model.coding'), 'claude-opus-5-5');
+  assert.equal(attr(ENGINEERING, 'routing.model.coding'), 'gemini-4-argon');
   assert.equal(attr(ANALYSTS, 'routing.model.coding'), 'gemini-3.1-pro-preview');
   assert.equal(attr(SUPPORT, 'routing.model.coding'), 'claude-haiku-5-5');
 });

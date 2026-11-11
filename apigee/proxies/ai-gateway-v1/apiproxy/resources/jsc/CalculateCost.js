@@ -52,6 +52,7 @@ if (kvmRatesJson) {
     // Known model prefixes present in the card
     if (!found) {
       var prefixes = [
+        "gemini-4-argon",
         "gemini-3.5-flash-lite", "gemini-3.6-flash",
         "gemini-3.8-flash",
         "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash",
@@ -93,6 +94,8 @@ context.setVariable("flow.costTier", derivedTier);
 // tier above, because the tier describes the model that WOULD have served it and the
 // UI reads x-gateway-cost-tier on every response.
 var isCached = String(context.getVariable("flow.cached") || "") === "true";
+var isStreaming = String(context.getVariable("flow.is_streaming") || "") === "true";
+var streamDone = String(context.getVariable("flow.stream_done") || "") === "true";
 if (isCached) {
   context.setVariable("flow.tx_cost_usd", "0.000000");
   // Explicitly zero, not the Math.max(1, ...) floor applied to real calls.
@@ -115,6 +118,11 @@ if (isCached) {
   // JS-AuditBudgetAccounting names the gap, and transactionSuccess=false stops
   // DC-ModelAnalytics' default multiplier from billing the wallet a flat fee.
   context.setVariable("transactionSuccess", "false");
+} else if (isStreaming && !streamDone) {
+  // Initial 200 OK headers phase of an SSE stream: flow.costTier and flow.cost_source
+  // are resolved above so AM-SetResponseHeaders can emit x-gateway-cost-tier on the
+  // response headers. Token costing and wallet/budget deduction run in EventFlow once
+  // the final SSE chunk delivers usageMetadata (flow.stream_done == "true").
 } else {
   var inputCost = (promptTokens / 1000000.0) * inputRate;
   var outputCost = (completionTokens / 1000000.0) * outputRate;

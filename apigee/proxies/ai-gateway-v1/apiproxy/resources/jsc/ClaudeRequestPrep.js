@@ -213,6 +213,10 @@ try {
         else if (mode === "AUTO") claudePayload.tool_choice = { type: "auto" };
       }
 
+      if (String(context.getVariable("flow.is_streaming") || "") === "true") {
+        claudePayload.stream = true;
+      }
+
       var outStr = JSON.stringify(claudePayload);
       context.setVariable("request.content", outStr);
       request.content = outStr;
@@ -228,6 +232,9 @@ try {
       }
       if (body.model !== undefined) {
         delete body.model;
+      }
+      if (String(context.getVariable("flow.is_streaming") || "") === "true") {
+        body.stream = true;
       }
       var outStr2 = JSON.stringify(body);
       context.setVariable("request.content", outStr2);

@@ -14,7 +14,7 @@ type Rates = Record<string, { input?: number; output?: number }> | null;
 
 const SIDE_META: Record<ShowcaseSideId, { label: string; note: string; icon: React.ReactNode; head: string; accent: string }> = {
   baseline: {
-    label: 'Regular Gateway (Without AI governance)',
+    label: 'Without AI Governance',
     note: 'No controls, calls recorded only',
     icon: <Bot className="w-4 h-4 text-slate-500" />,
     head: 'bg-slate-50 border-slate-200',

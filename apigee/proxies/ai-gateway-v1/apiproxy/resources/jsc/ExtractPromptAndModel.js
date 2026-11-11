@@ -7,8 +7,27 @@
 // silently (ratelimit.failed=true) - so /auto was never counted or limited. They now
 // read flow.quota_model first; direct model paths leave it unset and fall back to
 // flow.model.
-if (/^\/auto/.test(context.getVariable("proxy.pathsuffix") || "")) {
+var pathSuffix = context.getVariable("proxy.pathsuffix") || "";
+if (/^\/auto/.test(pathSuffix)) {
   context.setVariable("flow.quota_model", "auto");
+}
+
+// Detect Server-Sent Events (SSE) streaming from URI suffix (:streamGenerateContent / :streamRawPredict)
+// or ?alt=sse query parameter, and set the upstream method names for Gemini and Anthropic targets.
+var altParam = String(context.getVariable("request.queryparam.alt") || "").toLowerCase();
+var isStreaming =
+  /:streamGenerateContent$/i.test(pathSuffix) ||
+  /:streamRawPredict$/i.test(pathSuffix) ||
+  altParam === "sse";
+
+context.setVariable("flow.is_streaming", isStreaming ? "true" : "false");
+context.setVariable("flow.gemini_method", isStreaming ? "streamGenerateContent?alt=sse" : "generateContent");
+context.setVariable("flow.claude_method", isStreaming ? "streamRawPredict" : "rawPredict");
+
+// Normalize flow.model if EV-RequestDetails left a method suffix (e.g. :streamGenerateContent)
+var extractedModel = context.getVariable("flow.model");
+if (extractedModel && String(extractedModel).indexOf(":") !== -1) {
+  context.setVariable("flow.model", String(extractedModel).split(":")[0]);
 }
 
 var reqContent = context.getVariable("request.content") || "";

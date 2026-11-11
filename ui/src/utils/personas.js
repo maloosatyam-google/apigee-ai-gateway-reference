@@ -3,7 +3,7 @@
  * tests/adminroles.unit.test.mjs keeps the two equal.
  *
  * `models` lists what each persona's API product entitles, so the UI can
- * explain why a scenario switches persona (e.g. Claude Opus is Engineering & IT
+ * explain why a scenario switches persona (e.g. Gemini 4 Argon is Engineering & IT
  * only) instead of silently changing it.
  */
 export const PERSONAS = [
@@ -13,13 +13,13 @@ export const PERSONAS = [
     short: 'Eng & IT',
     product: 'Engineering and IT',
     mcpProduct: 'Enterprise Tools MCP',
-    summary: 'Every model, incl. Claude Opus & Gemini Pro',
+    summary: 'Every model, incl. Gemini 4 Argon & Gemini Pro',
     models: [
       'gemini-3.5-flash-lite',
       'gemini-3.6-flash',
       'gemini-3.1-pro-preview',
       'claude-haiku-5-5',
-      'claude-opus-5-5',
+      'gemini-4-argon',
       'gemini-3.8-flash',
     ],
   },

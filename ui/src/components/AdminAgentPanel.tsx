@@ -82,7 +82,7 @@ const SUGGESTIONS: Record<AdminRole, string[]> = {
   ],
   finance: [
     'Raise the Analysts & Knowledge Workers budget to $15 a month',
-    'What does Claude Opus cost per 1M tokens?',
+    'What does Gemini 4 Argon cost per 1M tokens?',
     'Top 5 users by spend this week',
     'Which models cost us the most this month?',
   ],
@@ -826,7 +826,7 @@ export const AdminAgentPanel: React.FC<AdminAgentPanelProps> = ({
             data-agent-model
             className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[10px] font-mono font-semibold text-slate-600"
           >
-            {servedModel ?? AGENT_MODEL} · via AI Gateway
+            {servedModel ?? AGENT_MODEL} · via Apigee
           </span>
           {servedModel && servedModel !== AGENT_MODEL && (
             <span

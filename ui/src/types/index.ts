@@ -47,6 +47,7 @@ export interface GatewaySettings {
   location: string;
   model: string;
   useCache: boolean;
+  stream?: boolean;
   omitEmailHeader?: boolean;
 }
 

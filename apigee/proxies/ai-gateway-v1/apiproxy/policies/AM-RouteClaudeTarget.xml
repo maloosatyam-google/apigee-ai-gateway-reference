@@ -14,12 +14,17 @@
     <Value>false</Value>
   </AssignVariable>
   <AssignVariable>
+    <Name>target.copy.queryparams</Name>
+    <Value>false</Value>
+  </AssignVariable>
+  <AssignVariable>
     <Name>target.url</Name>
-    <Template>https://aiplatform.googleapis.com/v1/projects/{flow.projectId}/locations/{flow.location}/publishers/anthropic/models/{flow.target_model}:rawPredict</Template>
+    <Template>https://aiplatform.googleapis.com/v1/projects/{flow.projectId}/locations/{flow.location}/publishers/anthropic/models/{flow.target_model}:{flow.claude_method}</Template>
   </AssignVariable>
   <Set>
     <Headers>
       <Header name="anthropic_version">vertex-2023-10-16</Header>
+      <Header name="Accept-Encoding">identity</Header>
     </Headers>
   </Set>
   <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>

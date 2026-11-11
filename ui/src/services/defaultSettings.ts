@@ -190,7 +190,7 @@ export const KEY_TIERS: Record<KeyTier, KeyTierInfo> = {
     id: 'admin',
     name: 'Engineering & IT Key',
     key: USERS.admin.apiKey,
-    description: 'Engineering & IT: every model (incl. Claude Opus, Gemini Pro) and all MCP tools',
+    description: 'Engineering & IT: every model (incl. Gemini 4 Argon, Gemini Pro) and all MCP tools',
     badge: 'Eng & IT',
   },
   sales: {
@@ -229,6 +229,7 @@ export const DEFAULT_SETTINGS: GatewaySettings = {
   location: 'global',
   model: 'auto',
   useCache: false,
+  stream: true,
   omitEmailHeader: false,
 };
 
@@ -250,7 +251,7 @@ export const AVAILABLE_MODELS = [
   // InvalidApiKeyForGivenResource) before any upstream call. Replaced gemini-3.1-ultra.
   { id: 'gemini-2.5-pro', name: 'gemini-2.5-pro', tag: 'Restricted (Not Entitled)' },
   { id: 'claude-haiku-5-5', name: 'claude-haiku-5-5', tag: 'Rate Limited (300 tok/min)' },
-  { id: 'claude-opus-5-5', name: 'claude-opus-5-5', tag: 'Claude Opus' },
+  { id: 'gemini-4-argon', name: 'gemini-4-argon', tag: 'Gemini 4 Argon' },
 ];
 
 export const AUTO_ROUTING_EXAMPLES = [
@@ -285,16 +286,15 @@ export const AUTO_ROUTING_EXAMPLES = [
     title: 'Auto: Coding & Implementation',
     tag: 'Coding',
     prompt: 'Write a Python function to validate JWT tokens and decode user claims.',
-    description: 'Coding: Claude Opus for Engineering & IT, Gemini Pro for Analysts, Claude Haiku for Support & Sales.',
-    expectedModel: 'claude-opus-5-5',
+    description: 'Coding: Gemini 4 Argon for Engineering & IT, Gemini Pro for Analysts, Claude Haiku for Support & Sales.',
+    expectedModel: 'gemini-4-argon',
   },
 ];
 
-// Semantic-cache demo on Claude Opus (the most expensive model, Engineering & IT only),
-// so the MISS is slow and costly and the HIT shows the saving clearly. Verified on prod:
-// seed MISS 14.4 s / 1024 output tokens / $0.0779 -> paraphrase HIT 1.0 s / $0.
+// Semantic-cache demo on Gemini 4 Argon (high-tier model, Engineering & IT only),
+// so the MISS is slow and costly and the HIT shows the saving clearly.
 // The paraphrase must stay above the 0.95 similarity threshold of SCL-SemanticCacheLookup.
-export const CACHE_DEMO_MODEL = 'claude-opus-5-5';
+export const CACHE_DEMO_MODEL = 'gemini-4-argon';
 
 export const CACHE_EXAMPLES = [
   {
@@ -303,7 +303,7 @@ export const CACHE_EXAMPLES = [
     title: 'Semantic Cache (Seed Cache)',
     tag: 'Seed (Miss)',
     prompt: 'Design a zero-trust security architecture for a multi-region payments API on Kubernetes: mutual TLS between services, OAuth2 JWT validation at the edge, per-tenant token quotas, and DDoS mitigation. Walk through the architecture layer by layer, the failure modes, and the latency cost of each control.',
-    description: 'Live Claude Opus inference (~14 s, ~$0.08) seeded into the vector cache.',
+    description: 'Live Gemini 4 Argon inference seeded into the vector cache.',
   },
   {
     step: 2,
@@ -311,7 +311,7 @@ export const CACHE_EXAMPLES = [
     title: 'Semantic Cache (Instant Hit)',
     tag: 'Instant Hit ($0)',
     prompt: 'Walk me through a zero-trust security architecture for a multi-region payments API running on Kubernetes, covering mutual TLS between services, OAuth2 JWT validation at the edge, per-tenant token quotas and DDoS mitigation, layer by layer, with failure modes and the latency cost of each control.',
-    description: 'Paraphrased query served from cache in ~1 s ($0 cost, Opus skipped).',
+    description: 'Paraphrased query served from cache in ~1 s ($0 cost, Argon skipped).',
   },
 ];
 
@@ -609,7 +609,7 @@ export const SCENARIO_PRESETS: (ScenarioPreset & BusinessCopy)[] = [
     prompt: CACHE_EXAMPLES[0].prompt,
     badgeText: 'Miss → Hit',
     badgeColor: 'emerald',
-    // Persona is resolved in ChatPlayground (personaForModel): Opus is Engineering & IT only.
+    // Persona is resolved in ChatPlayground (personaForModel): Gemini 4 Argon is Engineering & IT only.
     settingsOverride: { useCache: true, model: CACHE_DEMO_MODEL },
   },
   {
