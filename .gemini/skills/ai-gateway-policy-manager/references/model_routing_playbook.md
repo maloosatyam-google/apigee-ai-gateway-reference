@@ -53,23 +53,22 @@ The client calls `POST /ai/v1/models/{model}:generateContent`.
 ## 3. Auto routing (`/auto`) driven by API product attributes
 
 ```text
-/auto request ─▶ (cache miss) LTQ enforce ─▶ KVM-GetRouterCredentials (private.*)
-             ─▶ AM-PrepRouterRequest (new message "routerRequest", prompt via {escapeJSON(flow.userPrompt)})
-             ─▶ SC-ModelRouter (ServiceCallout, timeout 2500 ms, continueOnError=true)
+/auto request ─▶ (cache miss) LTQ enforce
+             ─▶ AM-PrepRouterRequest (new message "routerRequest", model "gemini-decision-1", input via {escapeJSON(flow.userPrompt)})
+             ─▶ SC-ModelRouter (ServiceCallout to generativelanguage.googleapis.com/v1beta/decisions, GoogleAccessToken IAM, timeout 2500 ms, continueOnError=true)
              ─▶ JS-AutoRouting: category → verifyapikey.VA-VerifyAPIKey.apiproduct.routing.model.<category>
                                 fallback routing.model.general → flow.target_model / flow.target_provider
 ```
 
 Product attributes (per persona):
 ```json
-{"name":"routing.model.coding","value":"claude-opus-5-5"},
+{"name":"routing.model.coding","value":"gemini-4-argon"},
 {"name":"routing.model.deep_reasoning","value":"gemini-3.1-pro-preview"},
 {"name":"routing.model.simple","value":"gemini-3.5-flash-lite"},
 {"name":"routing.model.general","value":"gemini-3.6-flash"}
 ```
 
-The classifier can be any fast model or service, such as a small Gemini Flash-Lite call with a JSON
-response schema, or a dedicated router API.
+The gateway uses Google **Gemini Decision 1** (`gemini-decision-1` on `POST https://generativelanguage.googleapis.com/v1beta/decisions`), a non-generative decision classifier returning calibrated choice probabilities with zero output tokens, authenticated natively with `<GoogleAccessToken>` (`generative-language` + `cloud-platform` scopes).
 
 Rules:
 - Put the routing chain in a **conditional flow** (`proxy.pathsuffix MatchesPath "/auto*"`), not in the PreFlow.

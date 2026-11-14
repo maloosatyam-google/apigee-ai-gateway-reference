@@ -167,10 +167,6 @@
           <Name>LTQ-TokenEnforce</Name>
         </Step>
         <Step>
-          <Name>KVM-GetRouterCredentials</Name>
-          <Condition>flow.userPrompt != null and flow.userPrompt != ""</Condition>
-        </Step>
-        <Step>
           <Name>AM-PrepRouterRequest</Name>
           <Condition>flow.userPrompt != null and flow.userPrompt != ""</Condition>
         </Step>

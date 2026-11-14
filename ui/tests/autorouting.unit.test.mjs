@@ -17,9 +17,9 @@ const amPrepRouterXml = fs.readFileSync(path.join(policiesDir, "AM-PrepRouterReq
 /**
  * AutoRouting.js with comments removed.
  *
- * The static guards below assert that no model name and no prompt-classification logic
+ * The static guards below assert that no target LLM name and no prompt-classification logic
  * survives in the policy. They have to run against executable code only: comments may
- * legitimately name models (e.g. the header names the TypeSafe AI JEV System One
+ * legitimately name models (e.g. the header names the Google Gemini Decision 1
  * classifier), and a guard that trips on its own documentation is a guard someone deletes.
  */
 const autoRoutingExecutable = autoRoutingCode
@@ -71,25 +71,38 @@ const PRODUCT_FILES = {
   "Customer Support and Sales": "customer_support_and_sales.json",
 };
 
-/** Builds the TypeSafe AI JEV System One envelope SC-ModelRouter writes to `routerResponse`. */
-function jevResponse(category, confidence = 1.0, model = "jev-1.13.0") {
-  return JSON.stringify({
-    model: model,
+/**
+ * Builds the live Google Gemini Decision 1 (`/v1beta/decisions`) envelope
+ * `SC-ModelRouter` writes to `routerResponse`. Note that the live Decisions API
+ * omits a top-level `model` field, returning `answers` and `usage` only.
+ */
+function decisionResponse(category, confidence = 0.98, model = undefined) {
+  const payload = {
     answers: {
       category: {
         type: "choice",
         choice: category,
         confidence: confidence,
+        applicability: 1.0,
         probabilities: {
-          coding: category === "coding" ? 1.0 : 0.0,
-          deep_reasoning: category === "deep_reasoning" ? 1.0 : 0.0,
-          simple: category === "simple" ? 1.0 : 0.0,
-          general: category === "general" ? 1.0 : 0.0,
+          coding: category === "coding" ? confidence : 0.0,
+          deep_reasoning: category === "deep_reasoning" ? confidence : 0.0,
+          simple: category === "simple" ? confidence : 0.0,
+          general: category === "general" ? confidence : 0.0,
         },
       },
     },
-    usage: { input_tokens: 350, output_tokens: 48 },
-  });
+    usage: {
+      total_tokens: 232,
+      total_input_tokens: 232,
+      input_tokens_by_modality: [{ modality: "text", tokens: 232 }],
+      total_output_tokens: 0,
+    },
+  };
+  if (model !== undefined) {
+    payload.model = model;
+  }
+  return JSON.stringify(payload);
 }
 
 /** Builds the legacy Vertex `generateContent` envelope SC-ModelRouter writes to `routerResponse`. */
@@ -177,9 +190,9 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
     ];
 
     for (const [category, expectedModel, expectedProvider] of cases) {
-      it(`routes JEV category "${category}" to ${expectedModel}`, () => {
+      it(`routes Gemini Decision 1 category "${category}" to ${expectedModel}`, () => {
         const res = runAutoRouting({
-          routerContent: jevResponse(category, 0.98, "jev-1.13.0"),
+          routerContent: decisionResponse(category, 0.98),
           product: "Engineering and IT",
         });
         assert.strictEqual(res.routerCategory, category);
@@ -187,7 +200,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         assert.strictEqual(res.model, expectedModel);
         assert.strictEqual(res.targetProvider, expectedProvider);
         assert.strictEqual(res.autoRouted, "true");
-        assert.strictEqual(res.routerEngine, "jev-1.13.0");
+        assert.strictEqual(res.routerEngine, "gemini-decision-1");
         assert.strictEqual(res.routerConfidence, "0.98");
       });
 
@@ -444,21 +457,22 @@ describe("AM-PrepRouterRequest.xml - Router Callout Payload & Auth", () => {
     }
   });
 
-  it("builds a callout payload for a real prompt", () => {
+  it("builds a Decisions API callout payload for a real prompt", () => {
     const res = runPrepRouter("def fib(n): pass");
     assert.strictEqual(res.skip, "false");
-    assert.ok(res.parsed.state.includes("def fib(n): pass"));
-    assert.strictEqual(res.parsed.model, "jev-latest");
+    assert.ok(res.parsed.input.includes("def fib(n): pass"));
+    assert.strictEqual(res.parsed.state, undefined, "Gemini Decision 1 uses `input`, not legacy `state`");
+    assert.strictEqual(res.parsed.model, "gemini-decision-1");
   });
 
-  it("authenticates via private.typesafe_api_key loaded from encrypted KVM", () => {
+  it("delegates auth to SC-ModelRouter GoogleAccessToken (no Authorization header or API keys in XML)", () => {
     assert.ok(
-      amPrepRouterXml.includes('<Header name="Authorization">Bearer {private.typesafe_api_key}</Header>'),
-      "AM-PrepRouterRequest must reference private.typesafe_api_key from KVM"
+      !amPrepRouterXml.includes('<Header name="Authorization">'),
+      "AM-PrepRouterRequest must not set an Authorization header; SC-ModelRouter injects GoogleAccessToken"
     );
     assert.ok(
-      !amPrepRouterXml.includes("apikey_"),
-      "AM-PrepRouterRequest must never contain plain-text API keys"
+      !amPrepRouterXml.includes("apikey_") && !amPrepRouterXml.includes("typesafe"),
+      "AM-PrepRouterRequest must never contain API keys or legacy TypeSafe references"
     );
   });
 
@@ -480,42 +494,42 @@ describe("AM-PrepRouterRequest.xml - Router Callout Payload & Auth", () => {
   });
 });
 
-describe("AutoRouting.js - JEV response edge cases", () => {
+describe("AutoRouting.js - Decisions API response edge cases", () => {
   it("accepts a top-level { category } body and records the router engine", () => {
     const res = runAutoRouting({
-      routerContent: JSON.stringify({ category: "Coding", model: "jev-x" }),
+      routerContent: JSON.stringify({ category: "Coding", model: "custom-router-v1" }),
       product: "Engineering and IT",
     });
     assert.strictEqual(res.routerCategory, "coding");
     assert.strictEqual(res.targetModel, "gemini-4-argon");
-    assert.strictEqual(res.routerEngine, "jev-x");
+    assert.strictEqual(res.routerEngine, "custom-router-v1");
   });
 
   it("keeps a zero confidence rather than dropping it as falsy", () => {
-    const res = runAutoRouting({ routerContent: jevResponse("simple", 0) });
+    const res = runAutoRouting({ routerContent: decisionResponse("simple", 0) });
     assert.strictEqual(res.routerConfidence, "0");
     assert.strictEqual(res.targetModel, "gemini-3.5-flash-lite");
+    assert.strictEqual(res.routerEngine, "gemini-decision-1");
   });
 
-  it("falls back to routing.model.general when the JEV answer carries no choice", () => {
+  it("falls back to routing.model.general when the Decisions API answer carries no choice", () => {
     const res = runAutoRouting({
-      routerContent: JSON.stringify({ model: "jev-1.13.0", answers: { category: { type: "choice" } } }),
+      routerContent: JSON.stringify({ answers: { category: { type: "choice" } } }),
     });
     assert.strictEqual(res.routerCategory, null);
     assert.strictEqual(res.targetModel, "gemini-3.6-flash");
     assert.strictEqual(res.autoRouted, "true");
   });
 
-  it("falls back to routing.model.general on a JEV 401 error body (bad/missing KVM key)", () => {
-    const res = runAutoRouting({ routerContent: '{"error":"unauthorized"}' });
+  it("falls back to routing.model.general on an upstream 403/400 error body", () => {
+    const res = runAutoRouting({ routerContent: '{"error":{"code":403,"message":"PERMISSION_DENIED"}}' });
     assert.strictEqual(res.routerCategory, null);
     assert.strictEqual(res.targetModel, "gemini-3.6-flash");
   });
 });
 
-describe("Router chain wiring - KVM credentials, AssignMessage, ServiceCallout, flow", () => {
+describe("Router chain wiring - AssignMessage, ServiceCallout (GoogleAccessToken), flow", () => {
   const read = (rel) => fs.readFileSync(path.join(apiproxyDir, rel), "utf8");
-  const kvmXml = read("policies/KVM-GetRouterCredentials.xml");
   const scXml = read("policies/SC-ModelRouter.xml");
   const proxyXml = read("proxies/default.xml");
   const manifestXml = read("ai-gateway-v1.xml");
@@ -532,50 +546,21 @@ describe("Router chain wiring - KVM credentials, AssignMessage, ServiceCallout, 
     }));
   }
 
-  describe("KVM-GetRouterCredentials", () => {
-    it("reads the ai-gateway-creds map at environment scope", () => {
-      assert.match(kvmXml, /<KeyValueMapOperations\b[^>]*\bmapIdentifier="ai-gateway-creds"/);
-      assert.match(kvmXml, /<Scope>environment<\/Scope>/);
-    });
-
-    it("names the key as a <Parameter> text node, not a value= attribute", () => {
-      // Regression guard for 7c881ad, which replaced <Parameter value="typesafe_api_key"/>
-      // with the text-node form. Without a resolvable key the router call goes out with
-      // an empty bearer token and every /auto request degrades to routing.model.general.
-      assert.match(kvmXml, /<Key>\s*<Parameter>typesafe_api_key<\/Parameter>\s*<\/Key>/);
-      assert.doesNotMatch(kvmXml, /<Parameter\b[^>]*\bvalue=/);
-      assert.doesNotMatch(kvmXml, /<Parameter\b[^>]*\bref=/);
-    });
-
-    it("assigns into a private. variable so the key is masked in trace and never logged", () => {
-      assert.match(kvmXml, /<Get\b[^>]*\bassignTo="private\.typesafe_api_key"/);
-    });
-
-    it("never seeds or writes the secret from the bundle", () => {
-      // <InitialEntries> or <Put> would put the credential in the proxy XML itself.
-      assert.doesNotMatch(kvmXml, /<InitialEntries/);
-      assert.doesNotMatch(kvmXml, /<Put\b/);
-    });
-  });
-
   describe("AM-PrepRouterRequest", () => {
     it("builds a fresh routerRequest message rather than mutating the client request", () => {
       assert.match(amPrepRouterXml, /<AssignTo\b[^>]*createNew="true"[^>]*>routerRequest<\/AssignTo>/);
       assert.match(amPrepRouterXml, /<Verb>POST<\/Verb>/);
     });
-
-    it("reads the key only from the private. KVM variable", () => {
-      const auth = amPrepRouterXml.match(/<Header name="Authorization">([^<]*)<\/Header>/);
-      assert.ok(auth, "AM-PrepRouterRequest must set an Authorization header");
-      assert.strictEqual(auth[1], "Bearer {private.typesafe_api_key}");
-    });
   });
 
   describe("SC-ModelRouter", () => {
-    it("calls the TypeSafe AI JEV System One endpoint", () => {
+    it("calls the Google Gemini Decisions API endpoint with GoogleAccessToken IAM", () => {
       const url = scXml.match(/<URL>([^<]+)<\/URL>/);
       assert.ok(url, "SC-ModelRouter must declare an HTTPTargetConnection URL");
-      assert.strictEqual(url[1].trim(), "https://api.typesafe.ai/v1/systemone");
+      assert.strictEqual(url[1].trim(), "https://generativelanguage.googleapis.com/v1beta/decisions");
+      assert.match(scXml, /<GoogleAccessToken>/);
+      assert.match(scXml, /<Scope>https:\/\/www\.googleapis\.com\/auth\/generative-language<\/Scope>/);
+      assert.match(scXml, /<Scope>https:\/\/www\.googleapis\.com\/auth\/cloud-platform<\/Scope>/);
     });
 
     it("sends routerRequest and stores routerResponse (the variable AutoRouting.js reads)", () => {
@@ -590,24 +575,23 @@ describe("Router chain wiring - KVM credentials, AssignMessage, ServiceCallout, 
       assert.match(scXml, /<Timeout>\d+<\/Timeout>/);
     });
 
-    it("no longer uses a Gemini/Vertex model as the router", () => {
-      assert.doesNotMatch(scXml, /aiplatform\.googleapis\.com|generateContent|GoogleAccessToken/);
-      assert.doesNotMatch(amPrepRouterXml, /gemini/i);
+    it("no longer calls TypeSafe JEV or uses generative generateContent", () => {
+      assert.doesNotMatch(scXml, /typesafe\.ai|systemone|generateContent/i);
+      assert.doesNotMatch(amPrepRouterXml, /jev-latest|typesafe/i);
     });
   });
 
   describe("AutoRoutingFlow (proxies/default.xml)", () => {
-    it("enforces the token quota, then runs KVM -> AM -> SC -> JS in that order", () => {
+    it("enforces the token quota, then runs AM -> SC -> JS in that order", () => {
       assert.deepStrictEqual(
         flowSteps("AutoRoutingFlow").map((s) => s.name),
-        ["LTQ-TokenEnforce", "KVM-GetRouterCredentials", "AM-PrepRouterRequest", "SC-ModelRouter", "JS-AutoRouting"]
+        ["LTQ-TokenEnforce", "AM-PrepRouterRequest", "SC-ModelRouter", "JS-AutoRouting"]
       );
     });
 
-    it("skips the KVM read and callout on an empty prompt, but always runs JS-AutoRouting", () => {
+    it("skips the router callout on an empty prompt, but always runs JS-AutoRouting", () => {
       const steps = Object.fromEntries(flowSteps("AutoRoutingFlow").map((s) => [s.name, s.condition]));
       const guard = 'flow.userPrompt != null and flow.userPrompt != ""';
-      assert.strictEqual(steps["KVM-GetRouterCredentials"], guard);
       assert.strictEqual(steps["AM-PrepRouterRequest"], guard);
       assert.strictEqual(steps["SC-ModelRouter"], guard);
       assert.strictEqual(steps["JS-AutoRouting"], "", "JS-AutoRouting must be unconditional");
@@ -621,7 +605,7 @@ describe("Router chain wiring - KVM credentials, AssignMessage, ServiceCallout, 
 
     it("keeps the router chain out of the PreFlow (it belongs after the cache lookup)", () => {
       const preflow = proxyXml.match(/<PreFlow name="PreFlow">([\s\S]*?)<\/PreFlow>/)[1];
-      for (const name of ["KVM-GetRouterCredentials", "AM-PrepRouterRequest", "SC-ModelRouter", "JS-AutoRouting"]) {
+      for (const name of ["AM-PrepRouterRequest", "SC-ModelRouter", "JS-AutoRouting"]) {
         assert.ok(!preflow.includes(`<Name>${name}</Name>`), `${name} must not run in the PreFlow`);
       }
     });
@@ -639,18 +623,30 @@ describe("Router chain wiring - KVM credentials, AssignMessage, ServiceCallout, 
     });
   });
 
-  describe("No dead references to the removed JS router prep or legacy proxy", () => {
-    it("PrepRouterRequest.js and JS-PrepRouterRequest are gone from the bundle", () => {
+  describe("No dead references to removed router policies or legacy proxy", () => {
+    it("PrepRouterRequest.js, JS-PrepRouterRequest, and KVM-GetRouterCredentials are gone from the bundle", () => {
       assert.ok(!fs.existsSync(path.join(jscDir, "PrepRouterRequest.js")));
       assert.ok(!fs.existsSync(path.join(policiesDir, "JS-PrepRouterRequest.xml")));
+      assert.ok(!fs.existsSync(path.join(policiesDir, "KVM-GetRouterCredentials.xml")));
       for (const text of [manifestXml, proxyXml]) {
         assert.ok(!text.includes("PrepRouterRequest.js"));
         assert.ok(!text.includes("JS-PrepRouterRequest"));
+        assert.ok(!text.includes("KVM-GetRouterCredentials"));
       }
     });
 
     it("the vertex-ai-v1 proxy bundle is no longer in the repo", () => {
       assert.ok(!fs.existsSync(path.resolve(apiproxyDir, "../../vertex-ai-v1")));
+    });
+
+    it("openapi.yaml documents gemini-decision-1 routing and allows text/event-stream Accept header on SSE routes", () => {
+      const oasText = fs.readFileSync(path.join(apiproxyDir, "resources/oas/openapi.yaml"), "utf8");
+      assert.ok(oasText.includes("gemini-decision-1"), "openapi.yaml should reference gemini-decision-1 on /auto routes");
+      assert.strictEqual(
+        (oasText.match(/text\/event-stream:/g) || []).length,
+        2,
+        "Both /auto:streamGenerateContent and /models/{modelId}:streamGenerateContent must declare text/event-stream response content"
+      );
     });
   });
 });

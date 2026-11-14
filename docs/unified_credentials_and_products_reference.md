@@ -494,24 +494,13 @@ Model Armor screen runs
 
 Auto-routing is two stages: **classify**, then **entitle**.
 
-**Classify.** `SC-ModelRouter` calls TypeSafe AI JEV System One
-(`https://api.typesafe.ai/v1/systemone`, model `jev-latest`) with a request built
-by the `AM-PrepRouterRequest` AssignMessage policy — the full prompt via
+**Classify.** `SC-ModelRouter` calls Google Gemini Decision 1
+(`https://generativelanguage.googleapis.com/v1beta/decisions`, model `gemini-decision-1`, zero output tokens) with a request built
+by the `AM-PrepRouterRequest` AssignMessage policy — the full prompt under `"input"` via
 `{escapeJSON(flow.userPrompt)}` and a `choice` question whose criteria constrain the
 answer to one of four values: `coding`, `deep_reasoning`, `simple`, `general`.
 
-**Router credential.** The JEV API key is stored only in this encrypted KVM and loaded per
-request by `KVM-GetRouterCredentials`; it is not an API key on any app:
-
-| KVM | Scope | Encrypted | Key | Read into | Used by |
-| --- | --- | --- | --- | --- | --- |
-| `ai-gateway-creds` | environment (`dev`, `prod`) | **yes** | `typesafe_api_key` | `private.typesafe_api_key` | `AM-PrepRouterRequest` → `Authorization: Bearer …` |
-
-> [!IMPORTANT]
-> No secret appears in any policy XML, JavaScript resource or repo file. Rotate the key by
-> updating the KVM entry in both environments (Apigee API
-> `PUT …/environments/{env}/keyvaluemaps/ai-gateway-creds/entries/typesafe_api_key`); no
-> proxy revision is needed.
+**Router authentication.** `SC-ModelRouter` authenticates natively using Apigee's `<Authentication><GoogleAccessToken>` with `generative-language` and `cloud-platform` scopes on the proxy's attached GCP service account (`ai-client@<GCP_PROJECT_ID>.iam.gserviceaccount.com`) — no external router API key or encrypted KVM lookup is required.
 
 **Entitle.**
 [AutoRouting.js](../apigee/proxies/ai-gateway-v1/apiproxy/resources/jsc/AutoRouting.js)

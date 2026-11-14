@@ -10,6 +10,14 @@
   <Response>routerResponse</Response>
   <Timeout>2500</Timeout>
   <HTTPTargetConnection>
-    <URL>https://api.typesafe.ai/v1/systemone</URL>
+    <URL>https://generativelanguage.googleapis.com/v1beta/decisions</URL>
+    <Authentication>
+      <GoogleAccessToken>
+        <Scopes>
+          <Scope>https://www.googleapis.com/auth/generative-language</Scope>
+          <Scope>https://www.googleapis.com/auth/cloud-platform</Scope>
+        </Scopes>
+      </GoogleAccessToken>
+    </Authentication>
   </HTTPTargetConnection>
 </ServiceCallout>

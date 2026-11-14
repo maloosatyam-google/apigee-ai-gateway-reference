@@ -5,21 +5,20 @@
   <Set>
     <Headers>
       <Header name="Content-Type">application/json</Header>
-      <Header name="Authorization">Bearer {private.typesafe_api_key}</Header>
     </Headers>
     <Verb>POST</Verb>
     <Payload contentType="application/json">{
-  "state": "{escapeJSON(flow.userPrompt)}",
-  "model": "jev-latest",
+  "model": "gemini-decision-1",
+  "input": "{escapeJSON(flow.userPrompt)}",
   "questions": {
     "category": {
       "type": "choice",
-      "instructions": "Classify the user intent into exactly one category: coding, deep_reasoning, simple, general",
+      "instructions": "Classify the user prompt into the single best routing category: coding, deep_reasoning, simple, or general.",
       "criteria": {
-        "coding": "Programming, software engineering, writing/debugging/refactoring code, SQL queries, regex, API development",
-        "deep_reasoning": "Complex analysis, system architecture trade-offs, multi-step planning, root cause evaluation, benchmarking",
-        "simple": "Short greetings, factual trivia, definitions, quick lookups, basic single-sentence questions",
-        "general": "Open-ended writing, summarization, general discussion not requiring specialized code or deep architectural analysis"
+        "coding": "Programming, software engineering, writing, debugging, or refactoring code, SQL queries, regular expressions, shell scripts, or API implementation.",
+        "deep_reasoning": "Complex multi-step analysis, system architecture trade-offs, capacity/cost modeling, root-cause diagnosis, formal proofs, or strategic planning.",
+        "simple": "Short greetings, factual trivia, definitions, translations, quick lookups, or basic single-sentence questions.",
+        "general": "Everyday writing, drafting emails or memos, summarization, brainstorming, and general discussion not requiring code or deep architectural analysis."
       }
     }
   }

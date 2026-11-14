@@ -10,9 +10,9 @@ GitHub's **Report a vulnerability** (Security tab) on this repository.
 The repository contains no secrets:
 
 - All environment-specific values live in a gitignored `.env` (template: `.env.example`).
-- Third-party credentials (e.g. `TYPESAFE_API_KEY`) are written to the **encrypted** Apigee
-  KVM `ai-gateway-creds` by `scripts/bootstrap.sh kvms` and read at runtime by
-  `KVM-GetRouterCredentials` into a `private.*` variable. They never appear in proxy bundles.
+- Model and `/auto` router calls (`SC-ModelRouter` to Google Gemini Decision 1 and Vertex AI
+  targets) authenticate natively via the proxy runtime service account's `GoogleAccessToken`
+  IAM credentials — no third-party API keys are stored or transmitted.
 - Apigee consumer keys are never committed. The UI resolves them at runtime from the
   Management API with the `apigee-ui-mgmt-sa` service account.
 - No service-account key files are used. Local tools impersonate service accounts with

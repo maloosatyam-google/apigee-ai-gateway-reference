@@ -167,11 +167,12 @@ test('Every AI-gateway policy in the console exists in the ai-gateway-v1 bundle'
 test('Removed router artefacts are not advertised by the UI', () => {
   for (const [label, src] of [['guardrailPolicies.ts', catalogSrc], ['ArchitectureBlueprintModal.tsx', archSrc]]) {
     assert.ok(!src.includes('JS-PrepRouterRequest'), `${label} still lists the removed JS-PrepRouterRequest policy`);
-    assert.ok(!/router model \(gemini-/i.test(src), `${label} still names a Gemini model as the /auto router`);
+    assert.ok(!src.includes('KVM-GetRouterCredentials'), `${label} still lists the removed KVM-GetRouterCredentials policy`);
+    assert.ok(!/JEV System One|TypeSafe/i.test(src), `${label} still references the retired TypeSafe JEV router`);
   }
 });
 
-test('Router control reflects the deployed AutoRoutingFlow chain (JEV router, encrypted KVM creds)', () => {
+test('Router control reflects the deployed AutoRoutingFlow chain (Gemini Decision 1, GoogleAccessToken IAM)', () => {
   const router = GUARDRAIL_CONTROLS.find((c) => c.id === 'ai-router');
   assert.ok(router, 'ai-router control missing');
   const names = router.policies.map((p) => p.name);
@@ -188,10 +189,10 @@ test('Router control reflects the deployed AutoRoutingFlow chain (JEV router, en
     'Console router policies must list every AutoRoutingFlow step, in flow order'
   );
   assert.match(router.attachPoint, /AutoRoutingFlow/);
-  assert.match(router.summary, /JEV System One/);
-  assert.match(router.configSource, /ai-gateway-creds/);
-  const credsXml = readFileSync(join(AI_BUNDLE_POLICIES, 'KVM-GetRouterCredentials.xml'), 'utf8');
-  assert.match(credsXml, /mapIdentifier="ai-gateway-creds"/, 'console names a KVM the policy does not read');
+  assert.match(router.summary, /Gemini Decision 1/);
+  assert.match(router.configSource, /GoogleAccessToken/);
+  const scXml = readFileSync(join(AI_BUNDLE_POLICIES, 'SC-ModelRouter.xml'), 'utf8');
+  assert.match(scXml, /<GoogleAccessToken>/, 'console names GoogleAccessToken IAM that SC-ModelRouter does not configure');
 });
 
 test('Model Armor violation status in the console matches the 400 the gateway returns', () => {

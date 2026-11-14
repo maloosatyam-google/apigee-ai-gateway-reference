@@ -1,5 +1,5 @@
 // Dedicated intelligent auto-routing engine
-// Leverages TypeSafe AI JEV System One router model and API Product custom attributes
+// Leverages Google Gemini Decision 1 (Decisions API) and API Product custom attributes
 // to dynamically select the optimal model
 
 var category = null;
@@ -27,17 +27,17 @@ try {
   var routerResponseContent = context.getVariable("routerResponse.content");
   if (routerResponseContent) {
     var parsedResp = JSON.parse(routerResponseContent);
-    // Support TypeSafe AI JEV System One response format
+    // Support Google Gemini Decision 1 (Decisions API) response format
     if (parsedResp.answers && parsedResp.answers.category) {
       var ans = parsedResp.answers.category;
       if (ans.choice) {
         category = String(ans.choice).toLowerCase().trim();
+        context.setVariable("flow.routerEngine", String(parsedResp.model || "gemini-decision-1"));
+      } else if (parsedResp.model) {
+        context.setVariable("flow.routerEngine", String(parsedResp.model));
       }
       if (ans.confidence !== undefined && ans.confidence !== null) {
         context.setVariable("flow.routerConfidence", String(ans.confidence));
-      }
-      if (parsedResp.model) {
-        context.setVariable("flow.routerEngine", String(parsedResp.model));
       }
     }
     // Support Google Gemini format for backwards compatibility / fallback

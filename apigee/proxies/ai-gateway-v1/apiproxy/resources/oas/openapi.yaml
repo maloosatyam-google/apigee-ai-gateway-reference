@@ -9,7 +9,7 @@ paths:
   /auto:generateContent:
     post:
       summary: Intelligent Auto-Routing (generateContent)
-      description: Evaluates prompt heuristics and automatically routes to optimal model/provider.
+      description: Classifies the prompt via Gemini Decision 1 (gemini-decision-1) and routes to the model mapped on the caller's API Product.
       operationId: autoGenerateContent
       parameters:
         - $ref: '#/components/parameters/UseCacheHeader'
@@ -46,7 +46,7 @@ paths:
   /auto:streamGenerateContent:
     post:
       summary: Intelligent Auto-Routing (SSE Streaming)
-      description: Evaluates prompt heuristics, automatically routes to optimal model/provider, and streams response chunks via Server-Sent Events.
+      description: Classifies the prompt via Gemini Decision 1 (gemini-decision-1), routes to the API Product's mapped model, and streams response chunks via Server-Sent Events.
       operationId: autoStreamGenerateContent
       parameters:
         - $ref: '#/components/parameters/UseCacheHeader'
@@ -60,6 +60,13 @@ paths:
       responses:
         '200':
           description: Streaming Server-Sent Events response.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiResponse'
         '400':
           description: Bad Request / Validation Failure / Prompt Safety Violation.
           content:
@@ -154,6 +161,19 @@ paths:
       responses:
         '200':
           description: Streaming event response.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeminiResponse'
+        '400':
+          description: Bad Request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 components:
   parameters:

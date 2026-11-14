@@ -74,13 +74,12 @@ from `.env`.
 
 ### 1. 🧠 Model Routing (`/ai/v1/auto`)
 
-Routing has two stages: the TypeSafe AI JEV System One router classifies the prompt, and the
+Routing has two stages: Google **Gemini Decision 1** classifies the prompt, and the
 caller's API product decides which model that classification goes to.
 
-**Stage 1: classify.** `KVM-GetRouterCredentials` reads the router key from the encrypted
-`ai-gateway-creds` KVM, the `AM-PrepRouterRequest` AssignMessage builds the request, and
-`SC-ModelRouter` calls **TypeSafe AI JEV System One** (`jev-latest`) with a `choice` question that
-pins the answer to one of four categories: `coding`, `deep_reasoning`, `simple`, `general`. The
+**Stage 1: classify.** The `AM-PrepRouterRequest` AssignMessage builds the request natively, and
+`SC-ModelRouter` calls **Google Gemini Decision 1** (`gemini-decision-1` on `POST https://generativelanguage.googleapis.com/v1beta/decisions`) authenticated with Apigee's native `<GoogleAccessToken>` IAM (`generative-language` + `cloud-platform` scopes — zero external API keys or KVMs). A `choice` question
+pins the answer to one of four categories: `coding`, `deep_reasoning`, `simple`, `general` in a single prefill pass with zero output tokens ($0.10/1M input tokens). The
 chain runs in `AutoRoutingFlow`, after the semantic-cache lookup, so cache hits never call the
 router.
 

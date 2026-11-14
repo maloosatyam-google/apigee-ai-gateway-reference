@@ -68,7 +68,7 @@ Replies render as Markdown: headings, lists, tables and highlighted code blocks 
 
 **Point at:** the *Smart Routing* card, top-right.
 
-The client posted to `/auto`. It never named a model. The TypeSafe AI JEV System One router classified the prompt
+The client posted to `/auto`. It never named a model. Google Gemini Decision 1 classified the prompt
 and the gateway picked the tier that matches.
 
 > **Click:** the same chip's **Coding** sub-button.

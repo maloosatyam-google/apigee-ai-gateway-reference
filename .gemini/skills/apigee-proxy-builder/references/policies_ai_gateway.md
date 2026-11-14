@@ -368,7 +368,7 @@ PreFlow Request:
   → AM-RemoveAuthorization → AM-InitCacheStatus → AM-Prep<Provider>Direct
   → AM-SetCacheHitExpected + SCL-Semantic-Cache-Lookup   (opt-in header)
 Conditional flows (only on a cache miss):
-  LLMTokenLimitFlow / AutoRoutingFlow: LTQ-TokenEnforce → KVM creds → AM router req → SC-ModelRouter → JS-AutoRouting
+  LLMTokenLimitFlow / AutoRoutingFlow: LTQ-TokenEnforce → AM-PrepRouterRequest → SC-ModelRouter (Gemini Decision 1 via GoogleAccessToken) → JS-AutoRouting
 TargetEndpoint PreFlow: AM-SetCacheMiss → AM-Route<Provider>Target (target.url, target.copy.pathsuffix=false)
 PostFlow Response (status 200):
   EV-ModelResponse → KVM-GetModelRates → JS-CalculateCost → QC-DeductBudget (not cached)

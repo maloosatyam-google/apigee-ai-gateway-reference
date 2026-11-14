@@ -149,26 +149,21 @@ export const GUARDRAIL_CONTROLS: GuardrailControl[] = [
     title: 'Smart Routing Model Mapping',
     category: 'Traffic Shaping',
     summary:
-      'Classifies each prompt with the TypeSafe AI JEV System One router model and maps the result to a concrete model the caller is entitled to — no model names hardcoded in the proxy.',
+      'Classifies each prompt with Google Gemini Decision 1 (Decisions API, zero output tokens) and maps the result to a concrete model the caller is entitled to — no model names hardcoded in the proxy.',
     attachPoint: 'AutoRoutingFlow (/auto route, after the semantic cache lookup — cache misses only)',
     onViolation: 'Fails open — falls back to the product default model',
-    configSource: 'API Product routing.model.* custom attributes + encrypted ai-gateway-creds KVM (router API key)',
+    configSource: 'API Product routing.model.* custom attributes + Google Service Account IAM (GoogleAccessToken)',
     icon: Split,
     policies: [
       {
-        name: 'KVM-GetRouterCredentials',
-        type: 'KeyValueMapOperations',
-        purpose: 'Reads the router API key from the encrypted ai-gateway-creds KVM into a private.* variable.',
-      },
-      {
         name: 'AM-PrepRouterRequest',
         type: 'AssignMessage',
-        purpose: 'Builds the classifier request natively and constrains the answer to coding | deep_reasoning | simple | general.',
+        purpose: 'Builds the Gemini Decision 1 request natively and constrains the choice question to coding | deep_reasoning | simple | general.',
       },
       {
         name: 'SC-ModelRouter',
         type: 'ServiceCallout',
-        purpose: 'Calls the JEV System One router with a 2.5s timeout and continue-on-error so a blip degrades rather than fails.',
+        purpose: 'Calls Google Gemini Decision 1 (/v1beta/decisions) via GoogleAccessToken IAM with a 2.5s timeout and continue-on-error so a blip degrades rather than fails.',
       },
       {
         name: 'JS-AutoRouting',

@@ -635,24 +635,11 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       icon: <Cpu className="w-4 h-4 text-amber-600" />,
       policies: [
         {
-          name: 'KVM-GetRouterCredentials', type: 'KeyValueMapOperations',
-          purpose: 'Reads the router API key from the encrypted ai-gateway-creds KVM into a private.* variable, so the secret never appears in the bundle, trace, or logs.',
-          businessPurpose: 'Fetches the router’s secret from encrypted storage; it never shows in logs.',
-          lines: {
-            platform: 'Reads the router key from the encrypted ai-gateway-creds KVM into a private.* variable. Rotate it in the KVM; no redeploy.',
-            finance: 'Fetches the router’s key from encrypted storage, so no one can use it outside the gateway.',
-            ai_coe: 'Keeps the router’s credentials in encrypted storage, never in code or logs.',
-            eng: 'Loads the router key from an encrypted KVM. You never handle it and it never appears in trace.',
-            analysts: 'Keeps the router’s key in encrypted storage; it never appears in logs.',
-            support: 'Keeps the router’s key in encrypted storage; it never appears in logs.',
-          },
-        },
-        {
           name: 'AM-PrepRouterRequest', type: 'AssignMessage',
-          purpose: 'Builds the classifier request natively (no JavaScript): the user prompt plus a choice question constraining the answer to coding | deep_reasoning | simple | general.',
+          purpose: 'Builds the Gemini Decision 1 request natively (no JavaScript): the user prompt plus a choice question constraining the answer to coding | deep_reasoning | simple | general.',
           businessPurpose: 'Asks the router one question: is this coding, deep reasoning, simple or general?',
           lines: {
-            platform: 'Builds the classifier request natively: the prompt plus a choice of coding | deep_reasoning | simple | general.',
+            platform: 'Builds the Gemini Decision 1 payload natively: the prompt plus a choice of coding | deep_reasoning | simple | general.',
             finance: 'Asks the router what kind of work this is, so cheap models handle simple work.',
             ai_coe: 'Asks the router to sort the request: coding, deep reasoning, simple or general.',
             eng: 'Builds the classifier call from your prompt; the answer is one of coding | deep_reasoning | simple | general.',
@@ -662,15 +649,15 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
         },
         {
           name: 'SC-ModelRouter', type: 'ServiceCallout',
-          purpose: 'Calls the TypeSafe AI JEV System One router model to classify the prompt. Runs only on a cache miss (AutoRoutingFlow, after the semantic cache lookup); 2.5s timeout and continue-on-error, so a router blip degrades to the product default instead of failing the request.',
-          businessPurpose: 'A small router model sorts the request. If it is slow, your persona’s default model is used instead.',
+          purpose: 'Calls Google Gemini Decision 1 (/v1beta/decisions, zero output tokens) using native GoogleAccessToken IAM to classify the prompt. Runs only on a cache miss (AutoRoutingFlow, after the semantic cache lookup); 2.5s timeout and continue-on-error, so a router blip degrades to the product default instead of failing the request.',
+          businessPurpose: 'A specialized decision model sorts the request in one pass. If it is slow, your persona’s default model is used instead.',
           lines: {
-            platform: 'Calls the JEV System One router on a cache miss only. 2.5s timeout, continue-on-error: a router outage falls back to the product default.',
-            finance: 'A small, low-cost router model sorts the request, only when no earlier answer exists.',
-            ai_coe: 'The JEV System One router classifies intent. If it is slow, the persona’s default model is used.',
-            eng: 'Classifies your prompt (cache miss only). If the router times out after 2.5s you get the product default model, not an error.',
-            analysts: 'A small router model sorts your question. If it is slow, your team’s default model answers.',
-            support: 'A small router model sorts the question quickly. If it is slow, the default model answers.',
+            platform: 'Calls Gemini Decision 1 via GoogleAccessToken IAM on a cache miss only (no external API keys). 2.5s timeout, continue-on-error: a router outage falls back to the product default.',
+            finance: 'A ultra-low-cost decision model ($0.10/1M input, 0 output tokens) sorts the request, only when no earlier answer exists.',
+            ai_coe: 'Gemini Decision 1 classifies intent with calibrated probabilities. If it is slow, the persona’s default model is used.',
+            eng: 'Classifies your prompt via Gemini Decision 1 (cache miss only). If the router times out after 2.5s you get the product default model, not an error.',
+            analysts: 'A fast decision model sorts your question. If it is slow, your team’s default model answers.',
+            support: 'A fast decision model sorts the question quickly. If it is slow, the default model answers.',
           },
         },
         {
@@ -716,7 +703,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       talkingPoints: [
         'Developers call a single logical endpoint (/ai/v1/auto) without hardcoding model versions.',
         'Persona-aware routing: each persona product maps the router category to its own model, e.g. coding goes to Gemini 4 Argon (Engineering & IT), Gemini Pro (Analysts) or Claude Haiku (Customer Support & Sales).',
-        'The TypeSafe AI JEV System One router classifies each prompt on intent (only on a cache miss), so coding work lands on Gemini 4 Argon and trivial lookups on low-cost Flash-Lite.',
+        'Google Gemini Decision 1 (/v1beta/decisions, zero output tokens) classifies each prompt on intent in a single prefill pass (only on a cache miss), so coding work lands on Gemini 4 Argon and trivial lookups on low-cost Flash-Lite.',
         'The category-to-model map lives on the API Product, so entitlements and model choices change without redeploying the proxy.',
       ],
       businessTitle: 'Picks the right model',
@@ -731,10 +718,10 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
       lines: {
         platform: {
           title: 'Smart Routing',
-          subtitle: 'AutoRoutingFlow: router callout + product routing map',
+          subtitle: 'AutoRoutingFlow: Gemini Decision 1 + product routing map',
           badge: 'Intelligent Routing',
           points: [
-            'AutoRoutingFlow runs on /auto after a cache miss: KVM creds, classifier request, router callout, then JS-AutoRouting.',
+            'AutoRoutingFlow runs on /auto after a cache miss: AM-PrepRouterRequest, SC-ModelRouter (Gemini Decision 1 via GoogleAccessToken IAM), then JS-AutoRouting.',
             'Router failure is non-fatal: 2.5s timeout with continue-on-error falls back to the product’s default model.',
             'Category-to-model maps are routing.model.* attributes on each persona product. Edit in Dev, verify, then promote; no redeploy.',
           ],
@@ -1828,7 +1815,7 @@ export const ArchitectureBlueprintModal: React.FC<ArchitectureBlueprintModalProp
           }),
           reasonDescription: sp({
             technical:
-              'SCL-Semantic-Cache-Lookup.xml matched the prompt embedding in the vector store and returned the cached completion immediately. The AutoRoutingFlow router call (JEV System One), token-quota / budget deduction, and upstream LLM inference were completely bypassed ($0.00 upstream model cost, 0 quota tokens deducted).',
+              'SCL-Semantic-Cache-Lookup.xml matched the prompt embedding in the vector store and returned the cached completion immediately. The AutoRoutingFlow router call (Gemini Decision 1), token-quota / budget deduction, and upstream LLM inference were completely bypassed ($0.00 upstream model cost, 0 quota tokens deducted).',
             business:
               'A question with the same meaning was answered before, so that answer came straight back. No model was used, nothing came off your budget, and none of your limit was used.',
             platform:

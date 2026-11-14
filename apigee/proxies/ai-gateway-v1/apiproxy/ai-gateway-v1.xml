@@ -33,7 +33,6 @@
     <Policy>JS-FormatClaudeResponse</Policy>
     <Policy>JS-ProcessStreamEvent</Policy>
     <Policy>KVM-GetModelRates</Policy>
-    <Policy>KVM-GetRouterCredentials</Policy>
     <Policy>LTQ-TokenCount</Policy>
     <Policy>LTQ-TokenEnforce</Policy>
     <Policy>ML-CloudLogging</Policy>

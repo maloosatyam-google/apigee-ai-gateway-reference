@@ -242,7 +242,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'One endpoint, many models',
     body:
       'I have sent a trivial question to /auto. The client never names a model. ' +
-      'Watch the Smart Routing card on the right: the TypeSafe AI JEV System One router ' +
+      'Watch the Smart Routing card on the right: Google Gemini Decision 1 ' +
       'classified this as a simple lookup and picked the cheapest model.',
     target: 'telemetry-model-routing',
     tab: 'ai-gateway',

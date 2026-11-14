@@ -15,7 +15,7 @@
 #   datacollectors  Apigee analytics data collectors (dc_*) used by the proxies
 #   backends        Cloud Run backends: customer-service-api, business-insights-api,
 #                   industry-apis, servicenow-mcp-server, agent-showcase-api
-#   kvms            Apigee KVMs: rate card, business-API config, router credentials
+#   kvms            Apigee KVMs: rate card and business-API config
 #   proxies         deploy every proxy in apigee/proxies to APIGEE_ENV_DEV and APIGEE_ENV_PROD
 #   products        API products, developers, apps and industry packs
 #   bucket          GCS bucket for the customer theme library
@@ -89,10 +89,10 @@ PY
 # ------------------------------------------------------------------------------------------
 do_apis() {
   step "APIs"
-  local apis=(apigee.googleapis.com aiplatform.googleapis.com modelarmor.googleapis.com run.googleapis.com
-    cloudbuild.googleapis.com artifactregistry.googleapis.com iam.googleapis.com iamcredentials.googleapis.com
-    logging.googleapis.com storage.googleapis.com bigquery.googleapis.com apihub.googleapis.com
-    cloudresourcemanager.googleapis.com)
+  local apis=(apigee.googleapis.com aiplatform.googleapis.com generativelanguage.googleapis.com
+    modelarmor.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+    iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com storage.googleapis.com
+    bigquery.googleapis.com apihub.googleapis.com cloudresourcemanager.googleapis.com)
   local enabled; enabled="$(gc services list --enabled --format='value(config.name)')"
   local todo=()
   for a in "${apis[@]}"; do
@@ -233,22 +233,11 @@ do_kvms() {
   local env
   for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
     local have; have="$(api "${APIGEE}/environments/${env}/keyvaluemaps" | tr -d '[]" \n')"
-    for kvm in ai-model-rates customer-tools-config ai-gateway-creds; do
+    for kvm in ai-model-rates customer-tools-config; do
       if tr ',' '\n' <<<"$have" | grep -qx "$kvm"; then ok "$env/$kvm"; else miss "$env/$kvm"; fi
     done
     $CHECK && continue
     bash "${ROOT}/apigee/scripts/sync_rate_card.sh" --org "$APIGEE_ORG" --env "$env"
-    # Router credentials: optional third-party key (TypeSafe JEV router). Never stored in git.
-    api -X POST "${APIGEE}/environments/${env}/keyvaluemaps" -d '{"name":"ai-gateway-creds","encrypted":true}' >/dev/null || true
-    if [ -n "${TYPESAFE_API_KEY:-}" ]; then
-      api -X POST "${APIGEE}/environments/${env}/keyvaluemaps/ai-gateway-creds/entries" \
-        -d "{\"name\":\"typesafe_api_key\",\"value\":\"${TYPESAFE_API_KEY}\"}" >/dev/null || \
-      api -X PUT "${APIGEE}/environments/${env}/keyvaluemaps/ai-gateway-creds/entries/typesafe_api_key" \
-        -d "{\"name\":\"typesafe_api_key\",\"value\":\"${TYPESAFE_API_KEY}\"}" >/dev/null
-      ok "$env/ai-gateway-creds typesafe_api_key set"
-    else
-      echo "  (TYPESAFE_API_KEY not set: /auto falls back to the built-in classifier routing)"
-    fi
   done
 }
 
