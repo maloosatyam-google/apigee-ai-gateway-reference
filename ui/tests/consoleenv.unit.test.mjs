@@ -4,9 +4,13 @@ import { diffProducts, diffRateCards, PROD_READ_ONLY_MESSAGE as CLIENT_MESSAGE }
 import {
   normalizeConsoleEnv,
   apigeeNameForTier,
-  consoleWriteGuard,
+  apigeeNameForMcpTier,
+  isValidConsoleMcpTier,
   toConsoleProduct,
   toApigeeProduct,
+  toConsoleMcpProduct,
+  toApigeeMcpProduct,
+  consoleWriteGuard,
   PROD_READ_ONLY_MESSAGE,
 } from '../server/consoleEnv.js';
 
@@ -110,4 +114,102 @@ test('console <-> apigee product mapping keeps the resource name and pins dev to
 
 test('client and server read-only messages are identical', () => {
   assert.equal(CLIENT_MESSAGE, PROD_READ_ONLY_MESSAGE);
+});
+
+test('MCP product diff reports added, removed, quota-changed tools and tools/list discovery drift', () => {
+  const mcpOp = (apiSource, operation, limit) => ({
+    apiSource,
+    operations: [{ operation }],
+    quota: { limit: String(limit), interval: '1', timeUnit: 'minute' },
+  });
+  const prod = {
+    name: 'Customer Service Tools MCP',
+    environments: ['dev', 'prod'],
+    attributes: [{ name: 'access', value: 'private' }],
+    payloadOperationGroup: {
+      operationConfigs: [
+        mcpOp('mcp', 'tools/list', 10),
+        mcpOp('mcp', 'tools/call/getCustomer', 20),
+        mcpOp('mcp', 'tools/call/issueRefund', 5),
+      ],
+    },
+  };
+  const dev = {
+    name: 'Customer Service Tools MCP Dev',
+    displayName: 'Customer Service Tools MCP (Dev)',
+    environments: ['dev'],
+    attributes: [{ name: 'access', value: 'private' }],
+    payloadOperationGroup: {
+      operationConfigs: [
+        mcpOp('mcp', 'tools/list', 30),
+        mcpOp('mcp', 'tools/call/getCustomer', 50),
+        mcpOp('mcp', 'tools/call/createSupportCase', 10),
+      ],
+    },
+  };
+  assert.deepEqual(diffProducts(dev, prod), [
+    {
+      section: 'MCP tools & call quotas',
+      key: 'createSupportCase',
+      dev: '10 calls / 1 minute (mcp)',
+      prod: null,
+      kind: 'added',
+    },
+    {
+      section: 'MCP tools & call quotas',
+      key: 'getCustomer',
+      dev: '50 calls / 1 minute (mcp)',
+      prod: '20 calls / 1 minute (mcp)',
+      kind: 'changed',
+    },
+    {
+      section: 'MCP tools & call quotas',
+      key: 'issueRefund',
+      dev: null,
+      prod: '5 calls / 1 minute (mcp)',
+      kind: 'removed',
+    },
+    {
+      section: 'MCP discovery (tools/list)',
+      key: 'mcp',
+      dev: '30 calls / 1 minute',
+      prod: '10 calls / 1 minute',
+      kind: 'changed',
+    },
+  ]);
+});
+
+test('MCP tier validation and console <-> apigee MCP product mapping enforce Dev sandbox invariants', () => {
+  assert.equal(isValidConsoleMcpTier('Enterprise Tools MCP'), true);
+  assert.equal(isValidConsoleMcpTier('Business Insights Tools MCP'), true);
+  assert.equal(isValidConsoleMcpTier('Enterprise Tools MCP Dev'), false);
+  assert.equal(isValidConsoleMcpTier('Engineering and IT'), false);
+  assert.equal(apigeeNameForMcpTier('Customer Service Tools MCP', 'prod'), 'Customer Service Tools MCP');
+  assert.equal(apigeeNameForMcpTier('Customer Service Tools MCP', 'dev'), 'Customer Service Tools MCP Dev');
+
+  const apigee = {
+    name: 'Customer Service Tools MCP Dev',
+    displayName: 'Customer Service Tools MCP',
+    environments: ['dev', 'prod'],
+    createdAt: '123',
+    payloadOperationGroup: {
+      operationConfigs: [
+        { apiSource: 'mcp', operations: [{ operation: 'tools/list' }], quota: { limit: '10', interval: '1', timeUnit: 'minute' } },
+        { apiSource: 'mcp', operations: [], quota: { limit: '20', interval: '1', timeUnit: 'minute' } },
+      ],
+    },
+  };
+  const consoleView = toConsoleMcpProduct(apigee, 'Customer Service Tools MCP', 'dev');
+  assert.equal(consoleView.name, 'Customer Service Tools MCP');
+  assert.equal(consoleView.apigeeName, 'Customer Service Tools MCP Dev');
+
+  const written = toApigeeMcpProduct({ ...consoleView, missing: true }, 'Customer Service Tools MCP', 'dev');
+  assert.equal(written.name, 'Customer Service Tools MCP Dev');
+  assert.equal(written.displayName, 'Customer Service Tools MCP (Dev)');
+  assert.deepEqual(written.environments, ['dev']);
+  assert.equal(written.approvalType, 'auto');
+  assert.equal(written.missing, undefined);
+  assert.equal(written.apigeeName, undefined);
+  assert.equal(written.createdAt, undefined);
+  assert.equal(written.payloadOperationGroup.operationConfigs.length, 1);
 });

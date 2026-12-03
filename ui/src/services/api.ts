@@ -346,6 +346,71 @@ export async function resetAiProduct(
   return response.json();
 }
 
+export async function fetchMcpProducts(
+  env: 'dev' | 'prod' = 'prod',
+  names?: string[],
+): Promise<{
+  status: string;
+  env?: 'dev' | 'prod';
+  products: import('../types').ApiProduct[];
+  defaults: Record<string, import('../types').ApiProduct>;
+}> {
+  const q = new URLSearchParams({ env });
+  if (names && names.length > 0) {
+    q.set('names', names.join(','));
+  }
+  const response = await fetch(`/api/mcp-products?${q.toString()}`);
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to fetch MCP products (${response.status})`);
+  }
+  return response.json();
+}
+
+/** Saves to the Dev sandbox MCP product clone. The server refuses env=prod (prod changes go through a PR). */
+export async function updateMcpProduct(
+  name: string,
+  product: import('../types').ApiProduct,
+  env: 'dev' | 'prod' = 'dev',
+): Promise<{
+  status: string;
+  product: import('../types').ApiProduct;
+}> {
+  const response = await fetch(`/api/mcp-products?env=${env}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, product, env }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to update MCP product ${name} (${response.status})`);
+  }
+  return response.json();
+}
+
+/** Dev only: re-clones the current prod MCP product(s) into the Dev sandbox clones. */
+export async function resetMcpProduct(
+  name: string = 'all',
+  env: 'dev' | 'prod' = 'dev',
+  names?: string[],
+): Promise<{
+  status: string;
+  message: string;
+  results: Array<{ name: string; ok: boolean; data?: any }>;
+  defaults: Record<string, import('../types').ApiProduct>;
+}> {
+  const response = await fetch(`/api/mcp-products/reset?env=${env}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, env, ...(names && names.length > 0 ? { names } : {}) }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to reset MCP product defaults (${response.status})`);
+  }
+  return response.json();
+}
+
 
 // ---- Tools (MCP) analytics --------------------------------------------------
 // Shape produced by ui/server/toolsAnalytics.js#buildToolsAnalytics.

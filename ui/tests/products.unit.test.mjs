@@ -28,15 +28,18 @@ test('Customer Support & Sales keeps the 300-token Haiku quota for the token dem
 
 test('persona entitlements: Engineering has everything, Analysts no Claude, Support only fast models', () => {
   const eng = modelsOf(ENGINEERING);
-  for (const m of ['gemini-3.1-pro-preview', 'gemini-4-argon', 'claude-haiku-5-5', 'gemini-3.8-flash']) {
+  for (const m of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'claude-haiku-5-5', 'claude-opus-5-5']) {
     assert.ok(eng.includes(m), `Engineering & IT must include ${m}`);
   }
   const analysts = modelsOf(ANALYSTS);
-  assert.ok(analysts.includes('gemini-3.1-pro-preview'));
+  assert.ok(analysts.includes('gemini-4-argon'));
+  assert.ok(analysts.includes('gemini-4-neon'));
+  assert.ok(analysts.includes('gemini-4-hydrogen'));
+  assert.ok(!analysts.includes('gemini-4-carbon'), 'Analysts must not include Carbon');
   assert.ok(!analysts.some((m) => m.startsWith('claude')), 'Analysts must not include Claude');
   assert.deepEqual(
     modelsOf(SUPPORT).filter((m) => m !== 'auto').sort(),
-    ['claude-haiku-5-5', 'gemini-3.5-flash-lite', 'gemini-3.6-flash']
+    ['claude-haiku-5-5', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']
   );
 });
 
@@ -53,9 +56,12 @@ test('Router target model attribute mappings exist for all 4 intents on every pe
       assert.ok(attr(p, `routing.model.${k}`), `${p.name}: routing.model.${k}`);
     }
   }
-  assert.equal(attr(ENGINEERING, 'routing.model.coding'), 'gemini-4-argon');
-  assert.equal(attr(ANALYSTS, 'routing.model.coding'), 'gemini-3.1-pro-preview');
+  assert.equal(attr(ENGINEERING, 'routing.model.coding'), 'gemini-4-carbon');
+  assert.equal(attr(ENGINEERING, 'routing.model.deep_reasoning'), 'gemini-4-argon');
+  assert.equal(attr(ANALYSTS, 'routing.model.coding'), 'gemini-4-argon');
+  assert.equal(attr(ANALYSTS, 'routing.model.deep_reasoning'), 'gemini-4-argon');
   assert.equal(attr(SUPPORT, 'routing.model.coding'), 'claude-haiku-5-5');
+  assert.equal(attr(SUPPORT, 'routing.model.deep_reasoning'), 'gemini-4-argon');
 });
 
 test('Simulated product modifications: add model, update quota, remove model', () => {
@@ -64,7 +70,7 @@ test('Simulated product modifications: add model, update quota, remove model', (
 
   clone.llmOperationGroup.operationConfigs.push({
     apiSource: 'ai-gateway-v1',
-    llmOperations: [{ resource: '/models/gemini-3.1-pro-preview:*', methods: ['POST'], model: 'gemini-3.1-pro-preview' }],
+    llmOperations: [{ resource: '/models/gemini-4-argon:*', methods: ['POST'], model: 'gemini-4-argon' }],
     llmTokenQuota: { limit: '5000', interval: '1', timeUnit: 'minute' },
   });
   assert.equal(clone.llmOperationGroup.operationConfigs.length, before + 1);
@@ -154,4 +160,63 @@ test('Restricted Model scenario: its model is in the dropdown and entitled by no
     assert.ok(!modelsOf(loadProduct(file)).includes(restricted), `${file} must not entitle ${restricted}`);
     assert.ok(!readFileSync(join(productsRoot, file), 'utf8').includes(restricted), `${file} must not mention ${restricted}`);
   }
+});
+
+test('Quick-Add Catalog Models excludes retired/deprecated models, prices every entry, and offers unadded models for every persona', () => {
+  const managerSrc = readFileSync(join(__here, '../src/components/MonetizationManager.tsx'), 'utf8');
+  const blockMatch = /export const CATALOG_MODELS\s*=\s*\[([\s\S]*?)\];/.exec(managerSrc);
+  assert.ok(blockMatch, 'CATALOG_MODELS must be exported in MonetizationManager.tsx');
+  const catalogIds = [...blockMatch[1].matchAll(/id:\s*'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(catalogIds.length >= 9, `expected active catalog models, got ${catalogIds.join(', ')}`);
+
+  const RETIRED_OR_RESTRICTED = [
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite',
+    'gemini-3.1-pro-preview',
+    'gemini-3.5-flash',
+    'gemini-3.6-flash',
+    'gemini-3.7-flash',
+    'gemini-3.8-flash',
+    'claude-haiku-4-5',
+    'claude-opus-4-5',
+  ];
+  for (const retired of RETIRED_OR_RESTRICTED) {
+    assert.ok(!catalogIds.includes(retired), `Quick-Add Catalog Models must not include retired/restricted model ${retired}`);
+  }
+
+  const rateCard = JSON.parse(readFileSync(join(__here, '../../apigee/config/model_rate_card.json'), 'utf8'));
+  for (const id of catalogIds) {
+    assert.ok(rateCard[id], `Quick-Add model ${id} must have an explicit price in model_rate_card.json`);
+  }
+
+  for (const [label, product] of [
+    ['Engineering and IT', ENGINEERING],
+    ['Analysts and Knowledge Workers', ANALYSTS],
+    ['Customer Support and Sales', SUPPORT],
+  ]) {
+    const configured = new Set(modelsOf(product));
+    const quickAddAvailable = catalogIds.filter((id) => !configured.has(id));
+    assert.ok(
+      quickAddAvailable.length >= 2,
+      `${label} must have valid unadded Quick-Add models available, got: ${quickAddAvailable.join(', ')}`
+    );
+  }
+});
+
+test('server/defaultMcpProducts.js mirrors apigee/products/*_tools_mcp.json persona definitions', async () => {
+  const { DEFAULT_MCP_PRODUCTS } = await import('../server/defaultMcpProducts.js');
+  const mcpFiles = [
+    'enterprise_tools_mcp.json',
+    'business_insights_tools_mcp.json',
+    'customer_service_tools_mcp.json',
+  ];
+  const fromFiles = Object.fromEntries(
+    mcpFiles.map((f) => {
+      const p = JSON.parse(readFileSync(join(__here, '../../apigee/products', f), 'utf8'));
+      return [p.name, p];
+    })
+  );
+  assert.deepEqual(DEFAULT_MCP_PRODUCTS, fromFiles);
 });

@@ -12,9 +12,9 @@ fi
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/lib/config.sh"
 BASE_URL="${BASE_URL:-https://${APIGEE_HOST_PROD}/ai/v1}"
-# A fresh identity per run: LTQ is keyed on the JWT email, so this starts from an empty window
-# regardless of other traffic. Override USER_EMAIL to test a specific user.
-USER_EMAIL="${USER_EMAIL:-quota-script-$(date +%s)@example.com}"
+# Uses the shared Gateway Sandbox developer email by default so Apigee Analytics does not
+# accumulate synthetic per-run users, while keeping personal SSO quotas untouched.
+USER_EMAIL="${USER_EMAIL:-gateway-sandbox@example.com}"
 # The proxy resolves identity from a JWT email claim only; the X-User-Email
 # fallback was removed. DecodeJWT never verifies the signature, but it does
 # reject `alg: none` with an empty signature -- so use RS256 with a placeholder,
@@ -70,6 +70,17 @@ for i in 0 1 2 3; do
   # Assert on the status line, never on body text: these prompts are ABOUT rate limiting.
   STATUS=$(echo "$RESPONSE" | head -n 1 | awk '{print $2}')
   QUOTA=$(hdr "$RESPONSE" x-gateway-token-quota-status)
+  if [ "$i" -eq 0 ] && { [ "$STATUS" == "429" ] || [ "$QUOTA" != "ok" ]; }; then
+    echo "⏳ Previous 60s rolling window active for ${USER_EMAIL} (HTTP ${STATUS}, status=${QUOTA:-n/a}); waiting 62s for reset..."
+    sleep 62
+    RESPONSE=$(curl -s -i -X POST "${BASE_URL}/models/claude-haiku-5-5:generateContent" \
+      -H "Content-Type: application/json" \
+      -H "Authorization: Bearer ${USER_JWT}" \
+      -H "x-apikey: ${API_KEY}" \
+      -d "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"${PROMPTS[$i]}\"}]}],\"generationConfig\":{\"maxOutputTokens\":90}}")
+    STATUS=$(echo "$RESPONSE" | head -n 1 | awk '{print $2}')
+    QUOTA=$(hdr "$RESPONSE" x-gateway-token-quota-status)
+  fi
   echo "HTTP ${STATUS} | tokens=$(hdr "$RESPONSE" x-gateway-total-tokens) used=$(hdr "$RESPONSE" x-gateway-token-quota-used)/$(hdr "$RESPONSE" x-gateway-token-quota-limit) ($(hdr "$RESPONSE" x-gateway-token-quota-used-pct)%) status=${QUOTA:-n/a}"
   WARN=$(hdr "$RESPONSE" x-gateway-token-quota-warning)
   [ -n "$WARN" ] && echo "Warning header: ${WARN}"

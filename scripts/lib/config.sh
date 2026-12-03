@@ -47,11 +47,8 @@ if [ -z "${GCP_PROJECT_NUMBER:-}" ] && [ -n "${GCP_PROJECT_ID}" ] && command -v 
 fi
 export GCP_PROJECT_NUMBER="${GCP_PROJECT_NUMBER:-}"
 _run_url() { echo "https://$1-${GCP_PROJECT_NUMBER}.${GCP_REGION}.run.app"; }
-export INDUSTRY_APIS_URL="${INDUSTRY_APIS_URL:-$(_run_url industry-apis)}"
-export SERVICENOW_MCP_URL="${SERVICENOW_MCP_URL:-$(_run_url servicenow-mcp-server)}"
 export CUSTOMER_SERVICE_API_URL="${CUSTOMER_SERVICE_API_URL:-$(_run_url customer-service-api)}"
 export BUSINESS_INSIGHTS_API_URL="${BUSINESS_INSIGHTS_API_URL:-$(_run_url business-insights-api)}"
-export AGENT_SHOWCASE_URL="${AGENT_SHOWCASE_URL:-$(_run_url agent-showcase-api)}"
 export UI_SERVICE="${UI_SERVICE:-apigee-ai-gateway-ui}"
 export ARTIFACT_REPO="${ARTIFACT_REPO:-${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/cloud-run-source-deploy}"
 
@@ -60,7 +57,6 @@ export ARTIFACT_REPO="${ARTIFACT_REPO:-${GCP_REGION}-docker.pkg.dev/${GCP_PROJEC
 export VECTOR_SEARCH_ENDPOINT_HOST="${VECTOR_SEARCH_ENDPOINT_HOST:-}"
 export VECTOR_SEARCH_INDEX_ENDPOINT_ID="${VECTOR_SEARCH_INDEX_ENDPOINT_ID:-}"
 export VECTOR_SEARCH_INDEX_ID="${VECTOR_SEARCH_INDEX_ID:-}"
-export THEME_BUCKET="${THEME_BUCKET:-${GCP_PROJECT_ID}-customer-themes}"
 
 # Fail with a clear message when a script needs a value that is not configured.
 #   require_config GCP_PROJECT_ID APIGEE_HOST_PROD

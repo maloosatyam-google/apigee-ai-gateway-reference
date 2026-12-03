@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { speak, usePersonaVoice } from '../utils/voice';
 import type { Lines, Speaker } from '../utils/voice';
-import { useCustomerTheme } from './CustomerThemeProvider';
 import { BRAND_LOGOS, type BrandLogoId } from './brandLogos';
 
 /** The optional last MCP Gateway step, drawn larger and in amber (like its REST API) so it stands out. */
@@ -461,13 +460,11 @@ export default function AgentFlowDiagram({ onDrillDown, initialStep = 0 }: Agent
   const [pathLens, setPathLens] = useState<Partial<Record<PathId, number>>>({});
   const listRef = useRef<HTMLOListElement | null>(null);
   const { speaker, sp } = usePersonaVoice('active');
-  // Customer theme: brand-role colours as hex (SVG attributes and `${hex}14` tints cannot use CSS variables).
-  const { hex } = useCustomerTheme();
-  const brandBlue = hex('blue', 600, '#2563eb');
-  const brandCyan = hex('cyan', 600, '#0891b2');
-  const brandViolet = hex('violet', 600, '#7c3aed');
-  const brandTeal = hex('teal', 600, '#0d9488');
-  const brandSky = hex('sky', 600, '#0284c7');
+  const brandBlue = '#2563eb';
+  const brandCyan = '#0891b2';
+  const brandViolet = '#7c3aed';
+  const brandTeal = '#0d9488';
+  const brandSky = '#0284c7';
   const toneColor: Record<Tone, string> = { ...TONE_COLOR, request: brandBlue };
   const stepTitle = (s: Step) => s.lines?.[speaker]?.title ?? s.title;
   const stepCaption = (s: Step) => s.lines?.[speaker]?.caption ?? s.caption;

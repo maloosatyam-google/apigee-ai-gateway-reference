@@ -14,6 +14,7 @@
  */
 
 import { validateToolAccessArgs } from './mcpGovernance.js';
+import { validateProxyArgs } from './proxyBundles.js';
 import { SKILL_NAMES } from './skillConsult.js';
 import { PERSONA_PRODUCTS } from './personas.js';
 import {
@@ -85,14 +86,14 @@ export const SANDBOX_APP_NAME = 'admin-copilot-dev';
  *   gemini-3.8-flash        504 Gateway Timeout
  *
  * Flash-Lite won: fast tool turns, reliable tool calls, no thinking tokens, and
- * the lowest cost. In 2026-10 those models were retired and the agent moved to
- * their successors: gemini-3.5-flash-lite (primary) and gemini-3.6-flash
+ * the lowest cost. In 2026-10 / 2026-11 those models were retired and the agent moved to
+ * their successors: gemini-3.5-flash-lite (primary) and gemini-4-hydrogen
  * (fallback). Flash-Lite is entitled on BOTH tiers, so the fallback is a last
  * resort rather than a routine path.
  */
 export const AGENT_MODEL = 'gemini-3.5-flash-lite';
 /** Used only if the primary model turns out not to be entitled (403/404). */
-export const AGENT_FALLBACK_MODEL = 'gemini-3.6-flash';
+export const AGENT_FALLBACK_MODEL = 'gemini-4-hydrogen';
 export { AI_BASE_PROD };
 export { AI_BASE_DEV };
 
@@ -485,13 +486,14 @@ export function roleInstruction(role) {
     finance:
       'You may ONLY change budgets (attributes.developer.budget.limit / .interval / .timeunit), ' +
       `top up prepaid wallets (topup_wallet, max $${MAX_TOPUP_USD}) and model prices on the dev rate card ` +
-      '(update_dev_rate_card). You may read products, wallets, rate plans, the rate card and usage ' +
-      'to answer cost questions. Do NOT change routing models, token quotas, access or environments; ' +
+      '(update_dev_rate_card). You may read products, proxy files, wallets, rate plans, the rate card and usage ' +
+      'to answer cost questions. Do NOT change routing models, token quotas, proxy policies, access or environments; ' +
       'if asked, say the AI CoE owns that and suggest switching the admin persona.',
     ai_coe:
       'You may ONLY change which model auto-routing uses (attributes.routing.model.<category>), ' +
-      'token quotas (llmTokenQuota.<resource>.limit), access and environments. You may read ' +
-      'security controls, usage and logs, and run dev tests. Do NOT change budgets, wallets or ' +
+      'token quotas (llmTokenQuota.<resource>.limit), access, environments, screening/cache switches, ' +
+      'dev MCP tool access, and dev proxy policies (update_dev_proxy_policy). You may read ' +
+      'proxy files, security controls, usage and logs, and run dev tests. Do NOT change budgets, wallets or ' +
       'prices; if asked, say Finance owns them and suggest switching the admin persona.',
   }[r.id];
   return `\n\nACTING ADMIN PERSONA: ${r.label}. ${scope}`;
@@ -808,6 +810,106 @@ export const MAX_RATE_USD = 1000;
 /** MCP tool governance (admin view only; dev clones only). */
 export const MCP_TOOL_NAMES = ['list_mcp_tools', 'update_dev_tool_access', 'run_dev_tool_test'];
 
+/** Proxy bundle code inspection + dev-only policy updates (admin view only). */
+export const PROXY_TOOL_NAMES = ['list_proxy_files', 'read_proxy_file', 'update_dev_proxy_policy'];
+
+export function buildProxyDeclarations() {
+  return [
+    {
+      name: 'list_proxy_files',
+      description:
+        'Inspect Apigee proxy bundles. Without "proxy": list all proxies deployed in the environment with their active revision. ' +
+        'With "proxy": list every endpoint flow, policy XML, TargetEndpoint, JavaScript callout and OpenAPI spec inside that proxy\'s active bundle.',
+      parameters: {
+        type: 'object',
+        properties: {
+          proxy: {
+            type: 'string',
+            description:
+              'Optional proxy name, e.g. "ai-gateway-v1", "mcp", "customer-service-v1" or "business-insights-v1". Omit to list deployed proxies.',
+          },
+          env: {
+            type: 'string',
+            description: 'Apigee environment to inspect: "prod" (default) or "dev".',
+            enum: ['prod', 'dev'],
+          },
+        },
+      },
+    },
+    {
+      name: 'read_proxy_file',
+      description:
+        'Read the exact XML, JavaScript or OpenAPI source of a file inside an Apigee proxy\'s deployed bundle so you can explain how it works or inspect lines before editing on dev.',
+      parameters: {
+        type: 'object',
+        properties: {
+          proxy: {
+            type: 'string',
+            description: 'Proxy name, e.g. "ai-gateway-v1", "mcp" or "customer-service-v1".',
+          },
+          path: {
+            type: 'string',
+            description:
+              'Bundle file path or policy/script name, e.g. "apiproxy/policies/SUP-UserPrompt.xml", "SUP-UserPrompt", "apiproxy/proxies/default.xml" or "AutoRouting.js".',
+          },
+          env: {
+            type: 'string',
+            description: 'Apigee environment to read from: "prod" (default) or "dev". Read "dev" before calling update_dev_proxy_policy.',
+            enum: ['prod', 'dev'],
+          },
+          startLine: {
+            type: 'integer',
+            description: 'Optional 1-based first line to read (defaults to 1).',
+          },
+          endLine: {
+            type: 'integer',
+            description: 'Optional 1-based last line to read (up to 250 lines per call).',
+          },
+        },
+        required: ['proxy', 'path'],
+      },
+    },
+    {
+      name: 'update_dev_proxy_policy',
+      description:
+        'Update an existing policy XML, flow XML, target XML or JavaScript callout (using search + replace) — or create a new policy XML / JS file (using content) — ' +
+        'and deploy the new proxy revision ONLY to the DEV environment. Prod stays pinned to its current revision. Requires consult_skill first. Returns a revertible diff.',
+      parameters: {
+        type: 'object',
+        properties: {
+          proxy: {
+            type: 'string',
+            description:
+              'Repo-backed proxy name to update on dev, e.g. "ai-gateway-v1", "customer-service-v1" or "business-insights-v1". ("mcp" is UI-managed and read-only.)',
+          },
+          path: {
+            type: 'string',
+            description:
+              'Bundle file path or policy/script name, e.g. "apiproxy/policies/LTQ-TokenEnforce.xml", "apiproxy/proxies/default.xml" or "AutoRouting.js".',
+          },
+          search: {
+            type: 'string',
+            description: 'Exact existing lines to replace (read the file from env "dev" first). Preferred for editing existing files.',
+          },
+          replace: {
+            type: 'string',
+            description: 'Replacement lines for "search" (may be "" to remove lines).',
+          },
+          content: {
+            type: 'string',
+            description: 'Complete file contents when creating a brand-new policy XML or JS callout (omit when using search + replace).',
+          },
+          summary: {
+            type: 'string',
+            description: 'Optional one-line plain-English summary of what changed.',
+          },
+        },
+        required: ['proxy', 'path'],
+      },
+    },
+  ];
+}
+
 export function buildMcpDeclarations() {
   return [
     {
@@ -873,6 +975,7 @@ export const TOOL_NAMES = [
   ...FINANCE_TOOL_NAMES,
   'consult_skill',
   ...MCP_TOOL_NAMES,
+  ...PROXY_TOOL_NAMES,
 ];
 
 /** Finance tool declarations (admin view only). */
@@ -918,7 +1021,7 @@ export function buildFinanceDeclarations() {
       parameters: {
         type: 'object',
         properties: {
-          model: { type: 'string', description: 'Exact rate-card key, e.g. gemini-3.6-flash or claude-opus-4-5. Read get_rate_card first.' },
+          model: { type: 'string', description: 'Exact rate-card key, e.g. gemini-4-hydrogen or claude-opus-5-5. Read get_rate_card first.' },
           input: { type: 'number', description: 'New input price, USD per 1M tokens.' },
           output: { type: 'number', description: 'New output price, USD per 1M tokens.' },
         },
@@ -1099,7 +1202,7 @@ export function buildFunctionDeclarations(scope = 'admin') {
                 path: {
                   type: 'string',
                   description:
-                    'One of: attributes.<name> (access, developer.budget.limit, developer.budget.interval, developer.budget.timeunit, routing.model.coding|deep_reasoning|simple|general), llmTokenQuota.<resource>.limit (copy tokenQuotas[].changePath from get_product; resource may also be a model id such as gemini-3.6-flash), or environments.',
+                    'One of: attributes.<name> (access, developer.budget.limit, developer.budget.interval, developer.budget.timeunit, routing.model.coding|deep_reasoning|simple|general), llmTokenQuota.<resource>.limit (copy tokenQuotas[].changePath from get_product; resource may also be a model id such as gemini-4-hydrogen), or environments.',
                 },
                 value: {
                   type: 'string',
@@ -1173,6 +1276,7 @@ export function buildFunctionDeclarations(scope = 'admin') {
       },
     },
     ...buildMcpDeclarations(),
+    ...buildProxyDeclarations(),
   ];
 }
 
@@ -1261,6 +1365,10 @@ export function validateToolArgs(name, rawArgs) {
       if (!topic) throw new AdminAgentError('consult_skill needs a "topic".');
       return { skill, topic };
     }
+    case 'list_proxy_files':
+    case 'read_proxy_file':
+    case 'update_dev_proxy_policy':
+      return validateProxyArgs(name, args);
     default:
       throw new AdminAgentError(`Unknown tool "${name}".`, 'unknown_tool');
   }
@@ -1463,6 +1571,32 @@ MCP TOOL ACCESS (dev copies only)
   it is proven ONLY if the result's matches is true. A removed tool should come
   back "denied", an added one "allowed". If it does not match yet, say Apigee may
   take a minute to pick up the change and offer to re-test.
+
+PROXY CODE AND POLICY UPDATES (dev environment only)
+- You can inspect any proxy's live bundle in Apigee with list_proxy_files and
+  read_proxy_file (e.g. ai-gateway-v1, mcp, customer-service-v1, or
+  business-insights-v1).
+- When the admin asks how a proxy, flow, policy XML or JavaScript callout works —
+  or asks to see or explain the code — call list_proxy_files (if needed) and
+  read_proxy_file, explain the logic clearly, and quote the exact XML or JS lines
+  that implement it (strip the "12: " line-number prefixes when quoting code).
+- When the admin asks to modify or add a proxy policy, flow step, condition or JS
+  callout:
+  1. Call read_proxy_file with env "dev" first so you copy the exact lines from
+     the active dev bundle (strip the "12: " line-number prefixes before passing
+     them to search).
+  2. ALWAYS call consult_skill first (apigee-proxy-builder or
+     ai-gateway-policy-manager, or tools-gateway-manager for MCP proxies);
+     update_dev_proxy_policy is refused without it.
+  3. Call update_dev_proxy_policy using search + replace for edits to an existing
+     file, or content when creating a brand-new policy XML. It imports a new
+     revision and deploys it ONLY to dev; prod stays pinned to its current
+     revision. ("mcp" is UI-managed and read-only.)
+  4. State what changed and which dev revision was deployed, note that Apigee
+     takes ~15-30 seconds to propagate a new proxy revision across message
+     processors, and mention that it can be undone in one click from the card
+     below (which re-deploys the previous dev revision) or copied into a pull
+     request for prod.
 ${INSIGHTS_GUIDANCE}`;
 
 /**

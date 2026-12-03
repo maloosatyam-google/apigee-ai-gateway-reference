@@ -32,8 +32,8 @@ test('aggregates KPIs, servers, personas and statuses; ignores non-MCP proxies',
   const out = buildToolsAnalytics(stats([
     dim('mcp', 'Unified Sales App', '200', 60, 600),
     dim('mcp', 'Unified Sales App', '401', 4, 100),
-    dim('servicenow-mcp', '(not set)', '401', 3, 2),
-    dim('bigquery-mcp', 'Unified Admin alexdemo App', '400', 1, 2),
+    dim('mcp', '(not set)', '401', 3, 2),
+    dim('mcp', 'Unified Admin alexdemo App', '400', 1, 2),
     dim('ai-gateway-v1', 'Unified Sales App', '200', 999, 1), // not a tool server
   ]));
   assert.equal(out.kpis.totalCalls, 68);
@@ -43,7 +43,7 @@ test('aggregates KPIs, servers, personas and statuses; ignores non-MCP proxies',
   assert.equal(out.kpis.successRate, 88.2);
   // weighted latency: (60*600 + 4*100 + 3*2 + 1*2) / 68
   assert.equal(out.kpis.avgLatencyMs, Math.round((36000 + 400 + 6 + 2) / 68));
-  assert.deepEqual(out.byServer.map((s) => s.proxy), ['mcp', 'servicenow-mcp', 'bigquery-mcp']);
+  assert.deepEqual(out.byServer.map((s) => s.proxy), ['mcp']);
   assert.equal(out.byServer[0].label, 'Enterprise APIs (Customer Service & Insights tools)');
   const sales = out.byPersona.find((p) => p.persona === 'Sales Agent');
   assert.deepEqual([sales.calls, sales.ok, sales.denied], [64, 60, 4]);
@@ -68,10 +68,10 @@ test('empty / malformed stats produce zeroed KPIs with null rates', () => {
   assert.deepEqual(out.byServer, []);
 });
 
-test('stats URL filters to the three MCP proxies in the requested env', () => {
+test('stats URL filters to the MCP proxy in the requested env', () => {
   const url = toolsStatsUrl({ org: 'o', env: 'dev', apigeeTimeRange: 'x~y' });
   assert.match(url, /environments\/dev\/stats\/apiproxy,developer_app,developer_email,response_status_code\?/);
-  assert.match(decodeURIComponent(url), /apiproxy in 'mcp','bigquery-mcp','servicenow-mcp'/);
+  assert.match(decodeURIComponent(url), /apiproxy in 'mcp'/);
 });
 
 const dim4 = (proxy, app, email, status, calls, latency = 100) => ({

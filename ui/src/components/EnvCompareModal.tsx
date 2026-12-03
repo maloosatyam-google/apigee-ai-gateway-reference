@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, GitCompare, RefreshCw, AlertCircle, CheckCircle2, GitPullRequest } from 'lucide-react';
-import { fetchAiProducts, fetchModelRates } from '../services/api';
+import { fetchAiProducts, fetchMcpProducts, fetchModelRates } from '../services/api';
 import { diffProducts, diffRateCards, DiffRow } from '../utils/configDiff';
 import { ApiProduct, RateCardDictionary } from '../types';
 import { PERSONAS } from '../utils/personas';
-import { displayPersona } from '../utils/customerTheme';
 import { usePersonaVoice } from '../utils/voice';
 
 /**
@@ -20,6 +19,8 @@ const TIERS = PERSONAS.map((p) => p.product);
 interface Loaded {
   devProducts: ApiProduct[];
   prodProducts: ApiProduct[];
+  devMcpProducts: ApiProduct[];
+  prodMcpProducts: ApiProduct[];
   devRates: RateCardDictionary;
   prodRates: RateCardDictionary;
 }
@@ -101,20 +102,29 @@ export function EnvCompareModal({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { sp } = usePersonaVoice('admin');
+  const mcpTierEntries = useMemo(
+    () => PERSONAS.map((p) => ({ persona: p, product: p.mcpProduct })),
+    [],
+  );
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [dp, pp, dr, pr] = await Promise.all([
+      const mcpNames = mcpTierEntries.map((e) => e.product);
+      const [dp, pp, dmp, pmp, dr, pr] = await Promise.all([
         fetchAiProducts('dev'),
         fetchAiProducts('prod'),
+        fetchMcpProducts('dev', mcpNames),
+        fetchMcpProducts('prod', mcpNames),
         fetchModelRates('dev'),
         fetchModelRates('prod'),
       ]);
       setData({
         devProducts: dp.products || [],
         prodProducts: pp.products || [],
+        devMcpProducts: dmp.products || [],
+        prodMcpProducts: pmp.products || [],
         devRates: dr.rates || {},
         prodRates: pr.rates || {},
       });
@@ -148,7 +158,7 @@ export function EnvCompareModal({ onClose }: { onClose: () => void }) {
           const dev = data.devProducts.find((p) => p.name === tier);
           const prod = data.prodProducts.find((p) => p.name === tier);
           return {
-            title: (() => { const p = PERSONAS.find((x) => x.product === tier); return p ? displayPersona(p).label : tier; })(),
+            title: (() => { const p = PERSONAS.find((x) => x.product === tier); return p ? p.label : tier; })(),
             subtitle: sp({
               technical: `${dev?.apigeeName || `${tier} Dev`} → ${prod?.apigeeName || tier}`,
               finance: 'Sandbox → Live',
@@ -159,6 +169,26 @@ export function EnvCompareModal({ onClose }: { onClose: () => void }) {
                   technical: 'No (Dev) product clone exists yet, so this compares Prod with itself. Provision the sandbox first.',
                   finance: 'This persona has no Sandbox copy yet, so there is no budget or price change to review.',
                   ai_coe: 'This team has no Sandbox copy yet, so there is no model or limit change to review.',
+                })
+              : undefined,
+            rows: diffProducts(dev, prod),
+          };
+        }),
+        ...mcpTierEntries.map(({ persona, product: mcpTier }) => {
+          const dev = data.devMcpProducts.find((p) => p.name === mcpTier);
+          const prod = data.prodMcpProducts.find((p) => p.name === mcpTier);
+          return {
+            title: `${persona.label} · ${sp({ technical: 'MCP Tools', finance: 'Tool access', ai_coe: 'Tool access' })}`,
+            subtitle: sp({
+              technical: `${dev?.apigeeName || `${mcpTier} Dev`} → ${prod?.apigeeName || mcpTier}`,
+              finance: 'Sandbox → Live',
+              ai_coe: 'Sandbox → Live',
+            }),
+            note: dev?.missing
+              ? sp({
+                  technical: 'No (Dev) MCP product clone exists yet, so this compares Prod with itself. Save in Dev or ask Ask Apigee to create it.',
+                  finance: 'This persona has no Sandbox tool copy yet, so there is no tool change to review.',
+                  ai_coe: 'This team has no Sandbox tool copy yet, so there is no tool access change to review.',
                 })
               : undefined,
             rows: diffProducts(dev, prod),

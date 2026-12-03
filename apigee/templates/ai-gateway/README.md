@@ -123,9 +123,11 @@ Rates are USD per 1M tokens.
 | Model | Publisher | Region | Input | Output |
 | :--- | :--- | :--- | ---: | ---: |
 | `gemini-3.5-flash-lite` | google | global | 0.300 | 2.500 |
-| `gemini-3.6-flash` | google | global | 0.750 | 3.750 |
+| `gemini-4-hydrogen` | google | global | 1.500 | 7.500 |
+| `gemini-4-neon` | google | global | 3.000 | 15.000 |
+| `gemini-4-argon` | google | global | 2.000 | 10.000 |
+| `gemini-4-carbon` | google | global | 2.000 | 10.000 |
 | `gemini-2.5-flash` | google | global | 0.300 | 2.500 |
-| `gemini-3.8-flash` | google | global | 0.750 | 3.750 |
 | `gemini-3.1-pro-preview` | google | global | 2.000 | 12.000 |
 | `gemini-2.5-pro` | google | global | 1.250 | 10.000 |
 | `claude-haiku-5-5` | anthropic | us-east5 | 0.100 | 0.500 |
@@ -144,9 +146,9 @@ clients that request them get a response instead of a 404:
 | :--- | :--- |
 | `claude-3-5-sonnet`, `claude-3-7-sonnet`, `claude-sonnet` | `claude-opus-5-5` |
 | `claude-3-5-haiku`, `claude-haiku` | `claude-haiku-5-5` |
-| `gemini-flash` / `gemini-flash-lite` / `gemini-pro` | the corresponding Gemini 3.x model |
-| `gpt-4o` / `gpt-4o-mini` | `gemini-3.1-pro-preview` / `gemini-3.5-flash-lite` |
-| `auto`, `gateway/auto` | `gemini-3.6-flash` |
+| `gemini-flash` / `gemini-flash-lite` / `gemini-pro` | `gemini-4-hydrogen` / `gemini-3.5-flash-lite` / `gemini-4-argon` |
+| `gpt-4o` / `gpt-4o-mini` | `gemini-4-argon` / `gemini-3.5-flash-lite` |
+| `auto`, `gateway/auto` | `gemini-4-hydrogen` |
 
 The catalog does not show which models API products entitle. For example, `gemini-2.5-flash`
 is in the template catalog, but no API product on the deployed `ai-gateway-v1` proxy entitles

@@ -6,21 +6,23 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createAdminAgentService } from './server/adminAgentService.js';
-import { createAgentShowcaseService } from './server/agentShowcase.js';
-import { createThemeLibraryService, THEME_BUCKET } from './server/themeLibrary.js';
-import { createModelWatchService } from './server/modelWatch.js';
-import { handleReloadHint } from './server/reloadHint.js';
 import { mintSyntheticIdentityToken } from './server/adminAgentCore.js';
 import { applyLedgerToBalance, fetchApigeeWallet, recordDebit } from './server/walletLedger.js';
 import { buildToolsAnalytics, toolsStatsUrl } from './server/toolsAnalytics.js';
 import { handleToolLogs } from './server/toolLogs.js';
-import { handleAgentAnalytics } from './server/agentAnalytics.js';
 import { handleDemoReset } from './server/demoReset.js';
-import { industryMcpUpstream } from './server/industryMcp.js';
 import { DEFAULT_PRODUCTS } from './server/defaultProducts.js';
+import { DEFAULT_MCP_PRODUCTS } from './server/defaultMcpProducts.js';
 import { PERSONA_PRODUCTS, personaTierForApps } from './server/personas.js';
 import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js';
-import { handleConsoleProducts, handleConsoleProductsReset, normalizeConsoleEnv, consoleWriteGuard } from './server/consoleEnv.js';
+import {
+  handleConsoleProducts,
+  handleConsoleProductsReset,
+  handleConsoleMcpProducts,
+  handleConsoleMcpProductsReset,
+  normalizeConsoleEnv,
+  consoleWriteGuard,
+} from './server/consoleEnv.js';
 import { GCP_PROJECT_ID, APIGEE_ORG, APIGEE_BASE_PROD, APIGEE_BASE_DEV, SSO_USER_EMAIL, DEMO_ADMIN_EMAIL, PERSONA_APP_DEVELOPERS, UI_MGMT_SA, publicRuntimeConfig } from './server/deployConfig.js';
 
 const execFileAsync = promisify(execFile);
@@ -687,34 +689,6 @@ const adminAgentService = createAdminAgentService({
   defaultProducts: DEFAULT_PRODUCTS,
 });
 
-// Agent Showcase backend (/api/agent-showcase/*): resolves the caller's identity and
-// persona keys here, then streams the private ADK service's run (see server/agentShowcase.js).
-const agentShowcaseService = createAgentShowcaseService({
-  getToken: getGcpAccessToken,
-  provision: (org, token, email) =>
-    provisionUserDeveloperAndApp(org, token, email, '', '', '', { allowCreate: false }),
-});
-
-// Customer theme library (/api/themes/*): themes and logos live in a private GCS
-// bucket so customers can be added without a redeploy (see server/themeLibrary.js).
-const themeLibraryService = createThemeLibraryService({
-  getToken: getGcpAccessToken,
-  provision: (org, token, email) =>
-    provisionUserDeveloperAndApp(org, token, email, '', '', '', { allowCreate: false }),
-  identityToken: (email) => mintSyntheticIdentityToken(email, email.split('@')[0]),
-  defaultEmail: SSO_USER_EMAIL,
-});
-
-// Daily pricing/model watch (/api/model-watch): report written by the model-watch Cloud Run
-// job, compared here with the live rate card and product entitlements (server/modelWatch.js).
-const modelWatchService = createModelWatchService({
-  getToken: getGcpAccessToken,
-  org: APIGEE_ORG,
-  project: GCP_PROJECT_ID,
-  bucket: process.env.MODEL_WATCH_BUCKET || THEME_BUCKET,
-  personaProducts: PERSONA_PRODUCTS,
-});
-
 // MIME Types helper
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -729,6 +703,8 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };
+
+const PROXY_UPSTREAM_TIMEOUT_MS = 125_000;
 
 async function proxyRequest(req, res, targetUrl) {
   try {
@@ -763,6 +739,7 @@ async function proxyRequest(req, res, targetUrl) {
       method: req.method,
       headers,
       body: bodyBuffer,
+      signal: AbortSignal.timeout(PROXY_UPSTREAM_TIMEOUT_MS),
     });
 
     res.statusCode = proxyRes.status;
@@ -798,8 +775,11 @@ async function proxyRequest(req, res, targetUrl) {
     res.end(buffer);
   } catch (err) {
     console.error(`[Server] Proxy error to ${targetUrl}:`, err.message);
+    const isTimeout =
+      err?.name === 'TimeoutError' ||
+      /timeout/i.test(String(err?.code || err?.cause?.code || ''));
     if (!res.headersSent) {
-      res.statusCode = 500;
+      res.statusCode = isTimeout ? 504 : 502;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: err.message }));
     } else {
@@ -849,12 +829,6 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const runtimeConfig = publicRuntimeConfig();
     res.end(`window.__RUNTIME_CONFIG__ = ${JSON.stringify(runtimeConfig)};`);
-    return;
-  }
-
-  // 1b. Hard-refresh hint for the SPA (see server/reloadHint.js)
-  if (pathname === '/reload-hint.js') {
-    handleReloadHint(req, res);
     return;
   }
 
@@ -1459,12 +1433,6 @@ const server = http.createServer(async (req, res) => {
   // 9c. /api/logs/tools — per-call MCP logs (method, tool, outcome) from Cloud Logging.
   if (pathname === '/api/logs/tools') {
     await handleToolLogs(req, res, { parsedUrl, getToken: getGcpAccessToken });
-    return;
-  }
-
-  // 9e. /api/analytics/agent-stats — the Agent Showcase agents' history (Apigee stats + logs).
-  if (pathname === '/api/analytics/agent-stats') {
-    await handleAgentAnalytics(req, res, { parsedUrl, getToken: getGcpAccessToken });
     return;
   }
 
@@ -2124,30 +2092,20 @@ const server = http.createServer(async (req, res) => {
     await handleConsoleProductsReset(req, res, { parsedUrl, getToken: getGcpAccessToken, defaultProducts: DEFAULT_PRODUCTS });
     return;
   }
+  if (pathname === '/api/mcp-products') {
+    await handleConsoleMcpProducts(req, res, { parsedUrl, getToken: getGcpAccessToken, defaultMcpProducts: DEFAULT_MCP_PRODUCTS });
+    return;
+  }
+  if (pathname === '/api/mcp-products/reset') {
+    await handleConsoleMcpProductsReset(req, res, { parsedUrl, getToken: getGcpAccessToken, defaultMcpProducts: DEFAULT_MCP_PRODUCTS });
+    return;
+  }
 
   // 14. /api/admin-agent/* -- Ask Apigee (see server/adminAgentService.js).
   // Mounted ahead of the reverse proxies and the SPA fallback so an unknown
   // sub-path answers with a structured JSON error instead of index.html.
   if (pathname === '/api/admin-agent' || pathname.startsWith('/api/admin-agent/')) {
     await adminAgentService.handleRequest(req, res, parsedUrl);
-    return;
-  }
-
-  // 15. /api/agent-showcase/* -- baseline vs governed agents, streamed (server/agentShowcase.js).
-  if (pathname === '/api/agent-showcase' || pathname.startsWith('/api/agent-showcase/')) {
-    await agentShowcaseService.handleRequest(req, res, parsedUrl);
-    return;
-  }
-
-  // 17. /api/model-watch[/run] -- daily pricing & model changes (server/modelWatch.js).
-  if (pathname === '/api/model-watch' || pathname.startsWith('/api/model-watch/')) {
-    await modelWatchService.handleRequest(req, res, parsedUrl);
-    return;
-  }
-
-  // 16. /api/themes/* -- customer theme library in GCS (server/themeLibrary.js).
-  if (pathname === '/api/themes' || pathname.startsWith('/api/themes/')) {
-    await themeLibraryService.handleRequest(req, res, parsedUrl);
     return;
   }
 
@@ -2173,37 +2131,6 @@ const server = http.createServer(async (req, res) => {
   if (pathname.startsWith('/api/mcp-prod')) {
     const targetPath = pathname.replace(/^\/api\/mcp-prod/, '');
     await proxyRequest(req, res, `${APIGEE_BASE_PROD}/mcp${targetPath}${parsedUrl.search}`);
-    return;
-  }
-
-  if (pathname.startsWith('/api/bigquery-mcp-dev')) {
-    const targetPath = pathname.replace(/^\/api\/bigquery-mcp-dev/, '');
-    await proxyRequest(req, res, `${APIGEE_BASE_DEV}/bigquery/mcp${targetPath}${parsedUrl.search}`);
-    return;
-  }
-
-  if (pathname.startsWith('/api/bigquery-mcp-prod')) {
-    const targetPath = pathname.replace(/^\/api\/bigquery-mcp-prod/, '');
-    await proxyRequest(req, res, `${APIGEE_BASE_PROD}/bigquery/mcp${targetPath}${parsedUrl.search}`);
-    return;
-  }
-
-  if (pathname.startsWith('/api/servicenow-mcp-dev')) {
-    const targetPath = pathname.replace(/^\/api\/servicenow-mcp-dev/, '');
-    await proxyRequest(req, res, `${APIGEE_BASE_DEV}/servicenow/mcp${targetPath}${parsedUrl.search}`);
-    return;
-  }
-
-  if (pathname.startsWith('/api/servicenow-mcp-prod')) {
-    const targetPath = pathname.replace(/^\/api\/servicenow-mcp-prod/, '');
-    await proxyRequest(req, res, `${APIGEE_BASE_PROD}/servicenow/mcp${targetPath}${parsedUrl.search}`);
-    return;
-  }
-
-  // Industry pack MCP proxies (<id>-mcp at /<id>/mcp), one per industry pack.
-  const industryUpstream = industryMcpUpstream(pathname);
-  if (industryUpstream) {
-    await proxyRequest(req, res, `${industryUpstream}${parsedUrl.search}`);
     return;
   }
 

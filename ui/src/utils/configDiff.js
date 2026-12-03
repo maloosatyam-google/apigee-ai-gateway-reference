@@ -38,6 +38,42 @@ export function modelQuotaMap(product) {
   return out;
 }
 
+function callQuotaText(q, apiSource) {
+  const base = !q || !q.limit
+    ? 'no call quota'
+    : `${q.limit} calls / ${q.interval || '1'} ${q.timeUnit || 'minute'}`;
+  return apiSource ? `${base} (${apiSource})` : base;
+}
+
+/** tool -> call-quota text, from payloadOperationGroup.operationConfigs (tools/call/<tool>). */
+export function mcpToolQuotaMap(product) {
+  const out = new Map();
+  for (const cfg of product?.payloadOperationGroup?.operationConfigs || []) {
+    for (const op of cfg.operations || []) {
+      const m = /^tools\/call\/(.+)$/.exec(op?.operation || '');
+      if (m && !out.has(m[1])) {
+        out.set(m[1], callQuotaText(cfg.quota, cfg.apiSource));
+      }
+    }
+  }
+  return out;
+}
+
+/** apiSource -> discovery call-quota text, from payloadOperationGroup.operationConfigs (tools/list). */
+export function mcpDiscoveryQuotaMap(product) {
+  const out = new Map();
+  for (const cfg of product?.payloadOperationGroup?.operationConfigs || []) {
+    for (const op of cfg.operations || []) {
+      if (op?.operation === 'tools/list' && cfg.apiSource && !out.has(cfg.apiSource)) {
+        out.set(cfg.apiSource, !cfg.quota || !cfg.quota.limit
+          ? 'no call quota'
+          : `${cfg.quota.limit} calls / ${cfg.quota.interval || '1'} ${cfg.quota.timeUnit || 'minute'}`);
+      }
+    }
+  }
+  return out;
+}
+
 function attributeMap(product) {
   const out = new Map();
   for (const a of product?.attributes || []) {
@@ -75,6 +111,8 @@ function diffMaps(section, devMap, prodMap, rows) {
 export function diffProducts(devProduct, prodProduct) {
   const rows = [];
   diffMaps('Models & token quotas', modelQuotaMap(devProduct), modelQuotaMap(prodProduct), rows);
+  diffMaps('MCP tools & call quotas', mcpToolQuotaMap(devProduct), mcpToolQuotaMap(prodProduct), rows);
+  diffMaps('MCP discovery (tools/list)', mcpDiscoveryQuotaMap(devProduct), mcpDiscoveryQuotaMap(prodProduct), rows);
   diffMaps('Routing & attributes', attributeMap(devProduct), attributeMap(prodProduct), rows);
   const dq = productQuota(devProduct);
   const pq = productQuota(prodProduct);

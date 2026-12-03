@@ -62,10 +62,10 @@ The client calls `POST /ai/v1/models/{model}:generateContent`.
 
 Product attributes (per persona):
 ```json
-{"name":"routing.model.coding","value":"gemini-4-argon"},
-{"name":"routing.model.deep_reasoning","value":"gemini-3.1-pro-preview"},
+{"name":"routing.model.coding","value":"gemini-4-carbon"},
+{"name":"routing.model.deep_reasoning","value":"gemini-4-argon"},
 {"name":"routing.model.simple","value":"gemini-3.5-flash-lite"},
-{"name":"routing.model.general","value":"gemini-3.6-flash"}
+{"name":"routing.model.general","value":"gemini-4-hydrogen"}
 ```
 
 The gateway uses Google **Gemini Decision 1** (`gemini-decision-1` on `POST https://generativelanguage.googleapis.com/v1beta/decisions`), a non-generative decision classifier returning calibrated choice probabilities with zero output tokens, authenticated natively with `<GoogleAccessToken>` (`generative-language` + `cloud-platform` scopes).

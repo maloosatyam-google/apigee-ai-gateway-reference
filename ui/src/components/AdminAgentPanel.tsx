@@ -14,6 +14,7 @@ import {
 
   GripVertical,
   Check,
+  Copy,
   X,
   History,
   ArrowRight,
@@ -40,8 +41,6 @@ import {
 import { adminRoleById } from '../utils/adminRoles';
 import type { AdminRole } from '../utils/adminRoles';
 import { usePersonaVoice } from '../utils/voice';
-import { rewordPersonaNames, canonicalPersonaNames } from '../utils/customerTheme';
-import { useCustomerTheme } from './CustomerThemeProvider';
 
 /**
  * A single row in the transcript. The agent's writes are auto-applied by the
@@ -76,6 +75,7 @@ const DEFAULT_WIDTH = 400;
 const SUGGESTIONS: Record<AdminRole, string[]> = {
   platform: [
     'Which security controls are enforced on the AI proxy?',
+    'Explain how AutoRouting.js picks a model',
     'Double the Customer Support & Sales token quota',
     'Why are calls failing today?',
     'Who spent the most this week?',
@@ -110,16 +110,16 @@ const USER_PLACEHOLDER = 'Ask about your usage, costs or a failed call…';
 
 /** What each admin persona owns, in its own words (composer caption). */
 const ROLE_SCOPE: Record<AdminRole, string> = {
-  platform: 'products, quotas, security controls and rate card · dev only',
+  platform: 'products, proxy policies, quotas, security controls and rate card · dev only',
   finance: 'budgets, prepaid credit, model prices and billing plans only',
-  ai_coe: 'models per team, automatic model choice, usage limits and safety only',
+  ai_coe: 'models per team, automatic model choice, proxy policies, usage limits and safety only',
 };
 
 /** Composer placeholder, per admin persona. */
 const PLACEHOLDER: Record<AdminRole, string> = {
-  platform: 'Inspect or change a product, quota or policy on dev…',
+  platform: 'Explain proxy code or change a product, quota or policy on dev…',
   finance: 'Ask about budgets, model prices or prepaid credit…',
-  ai_coe: 'Ask which team gets which model, routing or limits…',
+  ai_coe: 'Ask which team gets which model, routing, policy or limits…',
 };
 
 /** Empty-state intro card, per admin persona. */
@@ -127,7 +127,7 @@ const INTRO: Record<AdminRole, { heading: string; body: string }> = {
   platform: {
     heading: 'Ask for a change and I\'ll apply it to the dev sandbox.',
     body:
-      'I can read the API products, security controls and KVM rate card, edit the (Dev) product clones, and run a real metered call against the dev gateway to verify the policy fires. Every write lands immediately and shows up here with a diff and a Revert button. Blast radius is dev only: production changes go through a pull request against the product definitions in git.',
+      'I can inspect and explain proxy flows, XML policies and JavaScript callouts, read the API products, security controls and KVM rate card, edit the (Dev) product clones or deploy policy updates to the dev proxy revision, and run a real metered call against the dev gateway to verify. Every write lands immediately on dev with a diff and a Revert button; production changes go through a pull request in git.',
   },
   finance: {
     heading: 'Ask for a budget or pricing change and I\'ll make it in the Sandbox.',
@@ -170,6 +170,7 @@ export function nextActionsFor(events: AdminAgentEvent[] | undefined, scope: Ass
       if (kind === 'rate_card') add('What would a typical call cost at the new price?');
       if (kind === 'wallet') add(`Show ${e.change.productName.replace(/^Wallet · /, '')}'s wallet balance`);
       if (kind === 'mcp_product') add('Test that tool on dev to prove it');
+      if (kind === 'proxy_policy') add('Run a test prompt on dev to prove it');
     }
     if (e.type === 'test') {
       add(e.result.guardrailBlocked ? 'Why was that test blocked?' : 'Show my failed calls today');
@@ -197,6 +198,7 @@ const CHANGE_NOTE: Record<string, { technical: string; finance: string; ai_coe: 
   rate_card: { technical: 'Dev rate card only · prod via PR', finance: 'Practice prices only, until reviewed', ai_coe: 'Dev prices only' },
   wallet: { technical: 'Real org credit · Revert debits it back', finance: 'Real credit · Undo takes it back', ai_coe: 'Real credit · Undo takes it back' },
   mcp_product: { technical: 'Dev MCP tool set only · prod via PR', finance: 'Practice tool access only', ai_coe: 'Dev tool access · teams see it after review' },
+  proxy_policy: { technical: 'Dev proxy revision only · prod via PR', finance: 'Sandbox revision only, until reviewed', ai_coe: 'Dev revision · teams see it after review' },
 };
 
 /** A small bordered chip. The default palette is deliberately quiet. */
@@ -246,6 +248,7 @@ const ChangeCard: React.FC<{
   onRevert: (id: string) => Promise<void>;
 }> = ({ change, onRevert }) => {
   const [busy, setBusy] = useState<'revert' | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { sp } = usePersonaVoice('admin');
 
@@ -258,6 +261,17 @@ const ChangeCard: React.FC<{
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
+    }
+  };
+
+  const handleCopyFile = async () => {
+    if (!change.afterContent || !navigator?.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(change.afterContent);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
     }
   };
 
@@ -285,10 +299,13 @@ const ChangeCard: React.FC<{
         <p className="text-[11px] text-slate-700 leading-snug mt-1.5 font-semibold">
           {change.summary}
         </p>
-        <p className="text-[10px] text-slate-500 mt-0.5">
-          <span className="font-mono text-slate-600">{change.productName}</span>
+        <p className="text-[10px] text-slate-500 mt-0.5 break-all">
+          <code className="font-mono text-slate-600">{change.productName}</code>
           {change.sourceProduct ? (
-            <> · {sp({ technical: 'clone of', finance: 'copy of', ai_coe: 'copy of' })} <span className="font-mono text-slate-600">{change.sourceProduct}</span></>
+            <> · {sp({ technical: 'clone of', finance: 'copy of', ai_coe: 'copy of' })} <code className="font-mono text-slate-600">{change.sourceProduct}</code></>
+          ) : null}
+          {change.repoPath ? (
+            <> · <code className="font-mono text-slate-500">{change.repoPath}</code></>
           ) : null}
         </p>
       </div>
@@ -329,13 +346,27 @@ const ChangeCard: React.FC<{
         </div>
       ) : null}
 
+      {change.unifiedDiff ? (
+        <details className="border-b border-slate-100 bg-slate-50/40 text-[10px]" data-agent-policy-diff>
+          <summary className="px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer select-none hover:text-slate-900">
+            View policy diff
+          </summary>
+          <pre
+            tabIndex={0}
+            className="px-2.5 py-2 max-h-48 overflow-auto bg-slate-50 border-t border-slate-200/70 font-mono text-[10px] leading-relaxed text-slate-800"
+          >
+            <code className="language-diff">{change.unifiedDiff}</code>
+          </pre>
+        </details>
+      ) : null}
+
       {error && (
         <div className="px-2.5 py-1.5 bg-rose-50 border-b border-rose-100 text-[10px] text-rose-700 font-medium">
           {error}
         </div>
       )}
 
-      <div className="px-2.5 py-1.5 flex items-center gap-1.5">
+      <div className="px-2.5 py-1.5 flex items-center gap-1.5 flex-wrap">
         <button
           type="button"
           data-agent-revert
@@ -344,12 +375,27 @@ const ChangeCard: React.FC<{
           className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {busy === 'revert' ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
+            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
           ) : (
-            <Undo2 className="w-3 h-3" />
+            <Undo2 className="w-3 h-3" aria-hidden="true" />
           )}
           {sp({ technical: 'Revert', finance: 'Undo', ai_coe: 'Undo' })}
         </button>
+        {change.afterContent ? (
+          <button
+            type="button"
+            data-agent-copy-file
+            onClick={() => void handleCopyFile()}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900 transition cursor-pointer"
+          >
+            {copied ? (
+              <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+            ) : (
+              <Copy className="w-3 h-3" aria-hidden="true" />
+            )}
+            {copied ? 'Copied' : 'Copy file'}
+          </button>
+        ) : null}
         {/* No promote control by design: the agent's writes stop at dev, and
             production is changed by raising a PR against the product
             definitions in git. Saying so here is more useful than a button
@@ -488,9 +534,6 @@ export const AdminAgentPanel: React.FC<AdminAgentPanelProps> = ({
   const [sandboxBusy, setSandboxBusy] = useState(true);
   const [sandboxChecked, setSandboxChecked] = useState(false);
 
-  // Starter prompts use the active industry's team names ("Credit & Risk Analysts").
-  const { theme: customerTheme } = useCustomerTheme();
-  const industry = customerTheme.industry;
   /* Change history (server-side ChangeStore, newest first). */
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<Change[]>([]);
@@ -602,27 +645,27 @@ export const AdminAgentPanel: React.FC<AdminAgentPanelProps> = ({
     const prompt = text.trim();
     if (!prompt || busy) return;
 
-    // The bubble keeps the industry wording; the agent gets the demo persona
-    // names, which are what the API products are actually called.
-    const toAgent = (t: string) => canonicalPersonaNames(t, industry);
     const history: ChatTurn[] = entries
       .filter((e): e is Extract<Entry, { kind: 'user' | 'assistant' }> =>
         e.kind === 'user' || e.kind === 'assistant'
       )
-      .map((e) => ({ role: e.kind === 'user' ? 'user' : 'assistant', content: e.kind === 'user' ? toAgent(e.text) : e.text }));
+      .map((e) => ({ role: e.kind === 'user' ? 'user' : 'assistant', content: e.text }));
 
     push({ kind: 'user', id: nextId(), text: prompt });
     setInput('');
     setBusy(true);
 
     try {
-      const res = await sendChat([...history, { role: 'user', content: toAgent(prompt) }], adminRole, scope);
+      const res = await sendChat([...history, { role: 'user', content: prompt }], adminRole, scope);
       if (res.usage?.model) setServedModel(res.usage.model);
       applyEvents(res.events, prompt);
       if (res.reply) {
         push({ kind: 'assistant', id: nextId(), text: res.reply, usage: res.usage, next: nextActionsFor(res.events, scope) });
       }
-      if (!isUser && res.events?.some((e) => e.type === 'change')) void loadHistory();
+      if (!isUser && res.events?.some((e) => e.type === 'change')) {
+        void loadHistory();
+        window.dispatchEvent(new CustomEvent('admin-agent:changed'));
+      }
     } catch (err) {
       // The panel must never go blank on a bad response: the failure becomes a
       // first-class, retryable card in the transcript. A perimeter block can also
@@ -656,6 +699,7 @@ export const AdminAgentPanel: React.FC<AdminAgentPanelProps> = ({
     const res = await revertChange(changeId, adminRole);
     mutateChange(res.change);
     setHistory((prev) => prev.map((c) => (c.changeId === res.change.changeId ? res.change : c)));
+    window.dispatchEvent(new CustomEvent('admin-agent:changed'));
   };
 
 
@@ -1153,7 +1197,7 @@ export const AdminAgentPanel: React.FC<AdminAgentPanelProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1 flex-wrap mb-1.5">
-          {(isUser ? USER_SUGGESTIONS : SUGGESTIONS[adminRole]).map((raw) => rewordPersonaNames(raw, industry)).map((s) => (
+          {(isUser ? USER_SUGGESTIONS : SUGGESTIONS[adminRole]).map((s) => (
             <button
               key={s}
               type="button"

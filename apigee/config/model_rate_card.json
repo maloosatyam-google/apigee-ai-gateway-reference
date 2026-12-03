@@ -27,9 +27,28 @@
     "  https://ai.google.dev/gemini-api/docs/pricing",
     "gemini-3.6-flash, gemini-3.8-flash and gemini-3.7-flash step up to 1.50 / 7.50 (tier high) on 2027-01-01: update then.",
     "Retired 2026-10 (2): gemini-3.5-flash (deprecated 2026-10-08) -> gemini-3.6-flash; claude-haiku-4-5 -> claude-haiku-5-5;",
-    "claude-opus-4-5 -> claude-opus-5-5 -> gemini-4-argon (Claude Opus 5.5 replaced due to Vertex latency/timeouts). Retired keys stay priced for historical analytics.",
-    "claude-haiku-5-5 is 0.10 / 0.50 for prompts <= 100K tokens (0.50 / 2.50 above). gemini-4-argon is 2.00 / 10.00 (introductory through 2026-11-30; 4.00 / 20.00 from 2026-12-01)."
+    "claude-opus-4-5 -> claude-opus-5-5 (entitled on Engineering & IT). Retired keys stay priced for historical analytics.",
+    "Retired 2026-11: gemini-3.6-flash and gemini-3.8-flash replaced by gemini-4-hydrogen (1.50 / 7.50, tier high); gemini-3.1-pro-preview replaced by gemini-4-argon (deep_reasoning) and gemini-4-carbon (coding on Engineering & IT). gemini-4-neon (3.00 / 15.00, tier high) added on Engineering & IT and Analysts. Retired keys stay priced for historical analytics.",
+    "claude-haiku-5-5 is 0.10 / 0.50 for prompts <= 100K tokens (0.50 / 2.50 above). claude-sonnet-5 is 2.00 / 10.00 and claude-opus-5 is 5.00 / 25.00 (GA on Vertex global; available in Quick-Add Catalog Models). gemini-4-argon and gemini-4-carbon are 2.00 / 10.00 (introductory through 2026-11-30; 4.00 / 20.00 from 2026-12-01)."
   ],
+  "gemini-4-carbon": {
+    "input": 2.0,
+    "output": 10.0,
+    "provider": "google",
+    "tier": "high"
+  },
+  "gemini-4-neon": {
+    "input": 3.0,
+    "output": 15.0,
+    "provider": "google",
+    "tier": "high"
+  },
+  "gemini-4-hydrogen": {
+    "input": 1.5,
+    "output": 7.5,
+    "provider": "google",
+    "tier": "high"
+  },
   "gemini-4-argon": {
     "input": 2.0,
     "output": 10.0,
@@ -99,6 +118,18 @@
   "claude-opus-5-5": {
     "input": 4.0,
     "output": 20.0,
+    "provider": "anthropic",
+    "tier": "high"
+  },
+  "claude-sonnet-5": {
+    "input": 2.0,
+    "output": 10.0,
+    "provider": "anthropic",
+    "tier": "high"
+  },
+  "claude-opus-5": {
+    "input": 5.0,
+    "output": 25.0,
     "provider": "anthropic",
     "tier": "high"
   },

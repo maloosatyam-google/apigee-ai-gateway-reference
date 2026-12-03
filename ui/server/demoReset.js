@@ -10,18 +10,13 @@
 // roles/run.invoker on customer-service-api).
 
 import { execSync } from 'node:child_process';
-import { INDUSTRY_APIS_URL as CLOUD_RUN_INDUSTRY_APIS_URL, CUSTOMER_SERVICE_API_URL } from './deployConfig.js';
-
-// industry-apis (industry packs): a local instance in dev (VITE_INDUSTRY_APIS_LOCAL), else the
-// Cloud Run service (apigee-ui-mgmt-sa holds roles/run.invoker on it).
-const INDUSTRY_APIS_URL = process.env.VITE_INDUSTRY_APIS_LOCAL || CLOUD_RUN_INDUSTRY_APIS_URL;
+import { CUSTOMER_SERVICE_API_URL } from './deployConfig.js';
 
 export const DEMO_RESET_TARGETS = [
   {
     name: 'customer-service-api',
     url: CUSTOMER_SERVICE_API_URL,
   },
-  ...(INDUSTRY_APIS_URL ? [{ name: 'industry-apis', url: INDUSTRY_APIS_URL.replace(/\/+$/, '') }] : []),
 ];
 
 /**

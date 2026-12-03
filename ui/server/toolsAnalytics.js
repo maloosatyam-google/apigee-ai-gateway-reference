@@ -2,17 +2,14 @@
 //
 // Source: Apigee Analytics standard dimensions only (apiproxy, developer_app,
 // developer_email, response_status_code, total_response_time), filtered to the MCP
-// proxies. No proxy change is needed, so it covers the UI-managed `mcp` proxy as well
-// as the repo-managed bigquery-mcp / servicenow-mcp. Which *tool* was called comes
-// from Cloud Logging instead (see toolLogs.js): the JSON-RPC body is logged there.
+// proxy (`mcp`). Which *tool* was called comes from Cloud Logging instead (see
+// toolLogs.js): the JSON-RPC body is logged there.
 
-export const MCP_PROXIES = ['mcp', 'bigquery-mcp', 'servicenow-mcp'];
+export const MCP_PROXIES = ['mcp'];
 
 // Capability-first names (what the server does, not its proxy name).
 const SERVER_LABELS = {
   mcp: 'Enterprise APIs (Customer Service & Insights tools)',
-  'bigquery-mcp': 'BigQuery analytics',
-  'servicenow-mcp': 'ServiceNow records',
 };
 
 const isAbsent = (v) => !v || v === '(not set)' || v === 'null' || v === 'undefined';

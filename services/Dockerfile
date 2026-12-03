@@ -4,5 +4,5 @@ COPY package.json ./
 RUN npm install --production --no-audit --no-fund && node -e "require('express')"
 COPY . .
 ENV NODE_ENV=production
-# SERVICE selects the app: customer-service | business-insights | industry-apis
+# SERVICE selects the app: customer-service | business-insights
 CMD ["sh", "-c", "node ${SERVICE:-customer-service}.js"]

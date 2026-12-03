@@ -1,7 +1,7 @@
 {
   "name": "Customer Support and Sales",
   "displayName": "Customer Support & Sales",
-  "description": "Customer Support & Sales persona: fast, low-cost models (Gemini Flash-Lite, Gemini Flash, Claude Haiku), with Gemini Pro on /auto only for questions that need deep reasoning.",
+  "description": "Customer Support & Sales persona: fast, low-cost models (Gemini Flash-Lite, Gemini 4 Hydrogen, Claude Haiku), with Gemini 4 Argon on /auto only for questions that need deep reasoning.",
   "approvalType": "auto",
   "environments": [
     "prod"
@@ -29,7 +29,7 @@
     },
     {
       "name": "routing.model.deep_reasoning",
-      "value": "gemini-3.1-pro-preview"
+      "value": "gemini-4-argon"
     },
     {
       "name": "routing.model.simple",
@@ -37,7 +37,7 @@
     },
     {
       "name": "routing.model.general",
-      "value": "gemini-3.6-flash"
+      "value": "gemini-4-hydrogen"
     },
     {
       "name": "persona",
@@ -101,11 +101,11 @@
         "apiSource": "ai-gateway-v1",
         "llmOperations": [
           {
-            "resource": "/models/gemini-3.6-flash:*",
+            "resource": "/models/gemini-4-hydrogen:*",
             "methods": [
               "POST"
             ],
-            "model": "gemini-3.6-flash"
+            "model": "gemini-4-hydrogen"
           }
         ],
         "llmTokenQuota": {

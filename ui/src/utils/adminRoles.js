@@ -75,6 +75,7 @@ export function roleCan(roleId, capability) {
  */
 export const TAB_CAPABILITIES = {
   products: ['models', 'quota', 'routing', 'budget', 'custom'],
+  'mcp-products': ['models', 'quota', 'guardrails'],
   wallets: ['wallet'],
   'rate-cards': ['pricing'],
   'rate-plans': ['rate_plans'],

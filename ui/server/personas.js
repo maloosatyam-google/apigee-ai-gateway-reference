@@ -24,21 +24,21 @@ export const PERSONAS = [
     label: 'Engineering & IT',
     product: 'Engineering and IT',
     mcpProduct: 'Enterprise Tools MCP',
-    summary: 'Every model, incl. Gemini 4 Argon & Gemini Pro',
+    summary: 'Every model, incl. Gemini 4 Carbon, Neon & Claude Opus',
   },
   {
     id: 'loans_agent',
     label: 'Analysts & Knowledge Workers',
     product: 'Analysts and Knowledge Workers',
     mcpProduct: 'Business Insights Tools MCP',
-    summary: 'Gemini Pro & Flash family, no Claude',
+    summary: 'Gemini 4 Argon, Neon, Hydrogen & Flash-Lite, no Claude',
   },
   {
     id: 'sales_agent',
     label: 'Customer Support & Sales',
     product: 'Customer Support and Sales',
     mcpProduct: 'Customer Service Tools MCP',
-    summary: 'Fast, low-cost models; Pro only for hard questions',
+    summary: 'Fast, low-cost models; Argon only for hard questions',
   },
 ];
 

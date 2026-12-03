@@ -10,6 +10,8 @@ export interface DiffRow {
 }
 
 export function modelQuotaMap(product: unknown): Map<string, string>;
+export function mcpToolQuotaMap(product: unknown): Map<string, string>;
+export function mcpDiscoveryQuotaMap(product: unknown): Map<string, string>;
 export function diffProducts(devProduct: unknown, prodProduct: unknown): DiffRow[];
 export function diffRateCards(
   devRates: Record<string, { input?: number; output?: number; tier?: string }> | null | undefined,

@@ -20,7 +20,7 @@ if (!isNaN(reportedTotal) && reportedTotal > totalTokens) {
   totalTokens = reportedTotal;
 }
 
-var model = context.getVariable("flow.target_model") || context.getVariable("flow.model") || "gemini-3.6-flash";
+var model = context.getVariable("flow.target_model") || context.getVariable("flow.model") || "gemini-4-hydrogen";
 var modelNormalized = model.toLowerCase().trim();
 
 var inputRate = null;
@@ -52,11 +52,11 @@ if (kvmRatesJson) {
     // Known model prefixes present in the card
     if (!found) {
       var prefixes = [
-        "gemini-4-argon",
+        "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon",
         "gemini-3.5-flash-lite", "gemini-3.6-flash",
         "gemini-3.8-flash",
         "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash",
-        "claude-opus-5-5", "claude-haiku-5-5",
+        "claude-opus-5-5", "claude-sonnet-5", "claude-opus-5", "claude-haiku-5-5",
         // Retired 2026-10; priced only so historical traffic keeps its real cost.
         "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.5-flash",
         "claude-opus-4-5", "claude-haiku-4-5",

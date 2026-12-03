@@ -5,8 +5,6 @@ import { ADMIN_ROLES } from '../utils/adminRoles';
 import type { AdminRole, UserPersona } from '../types';
 import { OptionPicker } from './OptionPicker';
 import { usePersonaVoice } from '../utils/voice';
-import { useCustomerTheme } from './CustomerThemeProvider';
-import { personaDisplay } from '../utils/customerTheme';
 
 /**
  * Top-right persona picker. The persona decides which API key (and therefore
@@ -18,13 +16,10 @@ export const PersonaSelect: React.FC<{ value: UserPersona; onChange: (persona: U
   onChange,
 }) => {
   const { sp } = usePersonaVoice('persona');
-  // Industry wording from the customer theme; only labels change, never the persona id.
-  const { theme } = useCustomerTheme();
-  const options = PERSONAS.map((p) => personaDisplay(p, theme.industry));
   return (
   <OptionPicker
     value={value}
-    options={options}
+    options={PERSONAS}
     onChange={onChange}
     caption={sp({ technical: 'Persona:', analysts: 'Acting as:', support: 'Acting as:' })}
     icon={<UserCircle2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />}

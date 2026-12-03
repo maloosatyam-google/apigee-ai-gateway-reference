@@ -25,7 +25,6 @@
  */
 import { createContext, useContext } from 'react';
 import type { AdminRole, UserPersona } from '../types';
-import { rewordPersonaNames } from './customerTheme';
 
 export type Voice = 'technical' | 'business';
 
@@ -39,7 +38,7 @@ export function voiceForPersona(persona: UserPersona | undefined): Voice {
 
 /** Pick the technical or business wording. */
 export function say<T>(voice: Voice, technical: T, business: T): T {
-  return rewordPersonaNames(voice === 'technical' ? technical : business);
+  return voice === 'technical' ? technical : business;
 }
 
 /**
@@ -122,11 +121,9 @@ export type Lines<T> = { technical: T; business?: T } & Partial<Record<Speaker, 
 /** Pick the line for a speaker: its own line, else its voice's line, else technical. */
 export function speak<T>(speaker: Speaker, lines: Lines<T>): T {
   const own = lines[speaker];
-  const picked = own !== undefined
+  return own !== undefined
     ? own
     : voiceForSpeaker(speaker) === 'business' && lines.business !== undefined ? lines.business : lines.technical;
-  // Display copy: persona names follow the customer theme's industry (no-op for Generic).
-  return rewordPersonaNames(picked);
 }
 
 export interface PersonaVoiceState {

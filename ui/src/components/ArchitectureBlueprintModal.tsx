@@ -26,7 +26,6 @@ import { GatewayTelemetry, McpTelemetry } from '../types';
 import AgentFlowDiagram from './AgentFlowDiagram';
 import { say, speak, usePersonaVoice, type Speaker } from '../utils/voice';
 import { personaById } from '../utils/personas';
-import { displayPersona } from '../utils/customerTheme';
 
 interface ArchitectureBlueprintModalProps {
   isOpen: boolean;
@@ -41,7 +40,7 @@ interface ArchitectureBlueprintModalProps {
 const PERSONA_FOR_KEY_TIER: Record<string, string> = { admin: 'admin', sales: 'sales_agent', loans: 'loans_agent' };
 function personaLabelForKeyTier(keyTier: string | undefined): string {
   const personaId = PERSONA_FOR_KEY_TIER[keyTier || 'admin'];
-  return personaId ? displayPersona(personaById(personaId)).label : 'Custom key';
+  return personaId ? personaById(personaId).label : 'Custom key';
 }
 
 /** One speaker's wording for a stage. */

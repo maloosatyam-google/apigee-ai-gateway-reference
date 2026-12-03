@@ -1,7 +1,7 @@
 {
   "name": "Analysts and Knowledge Workers",
   "displayName": "Analysts & Knowledge Workers",
-  "description": "Analysts & Knowledge Workers persona: Gemini Pro and Flash family for research and analysis; no Claude.",
+  "description": "Analysts & Knowledge Workers persona: Gemini 4 Argon, Neon, Hydrogen and Flash-Lite for research and analysis; no Claude.",
   "approvalType": "auto",
   "environments": [
     "prod"
@@ -25,11 +25,11 @@
     },
     {
       "name": "routing.model.coding",
-      "value": "gemini-3.1-pro-preview"
+      "value": "gemini-4-argon"
     },
     {
       "name": "routing.model.deep_reasoning",
-      "value": "gemini-3.1-pro-preview"
+      "value": "gemini-4-argon"
     },
     {
       "name": "routing.model.simple",
@@ -37,7 +37,7 @@
     },
     {
       "name": "routing.model.general",
-      "value": "gemini-3.6-flash"
+      "value": "gemini-4-hydrogen"
     },
     {
       "name": "persona",
@@ -84,11 +84,11 @@
         "apiSource": "ai-gateway-v1",
         "llmOperations": [
           {
-            "resource": "/models/gemini-3.1-pro-preview:*",
+            "resource": "/models/gemini-4-argon:*",
             "methods": [
               "POST"
             ],
-            "model": "gemini-3.1-pro-preview"
+            "model": "gemini-4-argon"
           }
         ],
         "llmTokenQuota": {
@@ -118,11 +118,11 @@
         "apiSource": "ai-gateway-v1",
         "llmOperations": [
           {
-            "resource": "/models/gemini-3.6-flash:*",
+            "resource": "/models/gemini-4-hydrogen:*",
             "methods": [
               "POST"
             ],
-            "model": "gemini-3.6-flash"
+            "model": "gemini-4-hydrogen"
           }
         ],
         "llmTokenQuota": {
@@ -135,11 +135,11 @@
         "apiSource": "ai-gateway-v1",
         "llmOperations": [
           {
-            "resource": "/models/gemini-3.8-flash:*",
+            "resource": "/models/gemini-4-neon:*",
             "methods": [
               "POST"
             ],
-            "model": "gemini-3.8-flash"
+            "model": "gemini-4-neon"
           }
         ],
         "llmTokenQuota": {

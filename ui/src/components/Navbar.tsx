@@ -21,13 +21,10 @@ import {
   Loader2,
   Layers,
   Pencil,
-  Bot,
 } from 'lucide-react';
 import { GatewaySettings, UserPersona, AppTab, AdminRole } from '../types';
 import { USERS, AVAILABLE_MODELS, DEFAULT_SSO_USER } from '../services/defaultSettings';
-import { BrandLogo } from './BrandLogo';
-import { useCustomerTheme } from './CustomerThemeProvider';
-import { brandHeader, personaDisplay } from '../utils/customerTheme';
+import { ApigeeLogo } from './ApigeeLogo';
 import { usePersonaVoice } from '../utils/voice';
 
 export interface AnalyticsNavControls {
@@ -68,12 +65,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [ssoPopoverOpen, setSsoPopoverOpen] = useState(false);
   const { sp } = usePersonaVoice('active');
-  const { theme: customerTheme, isDefault: isDefaultTheme } = useCustomerTheme();
-  // Admin (amber) and Agent (emerald) pills use status-colour families, which
-  // never follow the brand; under a customer theme they switch to brand-following
-  // families so every tab feels branded. The default theme is unchanged.
-  const adminTabActive = isDefaultTheme ? 'bg-amber-600' : 'bg-purple-600';
-  const agentTabActive = isDefaultTheme ? 'bg-emerald-600' : 'bg-teal-600';
   const ssoPopoverRef = useRef<HTMLDivElement>(null);
 
   const ssoUser = settings.ssoUser || DEFAULT_SSO_USER;
@@ -147,18 +138,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  // Customer themes can colour the top row like the customer's own site
-  // (e.g. ICICI orange) and add a brand stripe under it (e.g. HPCL blue).
-  // The tab, persona and SSO chips keep their light fill, so they stay readable on any colour.
-  const header = brandHeader(customerTheme);
-
   return (
-    <header
-      data-brand-header={header.bg ? 'colored' : header.stripe ? 'striped' : undefined}
-      className={`${header.bg ? '' : 'bg-white/95 backdrop-blur'} ${header.stripe ? 'border-b-0' : `border-b ${header.dark ? 'border-black/10' : 'border-slate-200'}`} sticky top-0 z-40 w-full`}
-      style={header.bg ? { backgroundColor: header.bg } : undefined}
-    >
-      {header.stripe && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] pointer-events-none" style={{ background: header.stripe }} />}
+    <header className="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 w-full">
       {/* Primary Bar - Full viewport width */}
       <div className="w-full px-3 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: Official Apigee Brand & Gateway Tabs */}
@@ -179,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               support: 'Go to home',
             })}
           >
-            <BrandLogo />
+            <ApigeeLogo />
           </button>
 
           {/* Primary Tabs Switcher - Analytics is 3rd Tab */}
@@ -258,7 +239,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => onTabChange('monetization')}
                 className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-semibold transition cursor-pointer text-xs ${
                   activeTab === 'monetization' || activeTab === 'kvm-pricing' || activeTab === 'rate-cards'
-                    ? `${adminTabActive} text-white shadow-xs`
+                    ? 'bg-amber-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                 }`}
                 title={sp({
@@ -275,21 +256,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="hidden min-[1400px]:inline">Admin Console</span>
               </button>
             )}
-            {/* 5th Tab: Agent Showcase - the same prompt to an agent with and without Apigee */}
-            <button
-              type="button"
-              data-tour-id="tab-agent-showcase"
-              onClick={() => onTabChange('agent-showcase')}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-semibold transition cursor-pointer text-xs ${
-                activeTab === 'agent-showcase'
-                  ? `${agentTabActive} text-white shadow-xs`
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
-              title="Agent Showcase: the same customer question to two agents at once, one with no AI governance and one governed by Apigee; compare cost, speed and the tools each could use"
-            >
-              <Bot className="w-3.5 h-3.5" />
-              <span className="hidden min-[1400px]:inline">Agent Showcase</span>
-            </button>
           </div>
 
           {/* Architecture Blueprint Button */}
@@ -314,11 +280,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Mobile Quick Config Toggle (< lg); the Agent Showcase has no navbar controls */}
+        {/* Mobile Quick Config Toggle (< lg) */}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className={`${activeTab === 'agent-showcase' ? 'hidden' : 'flex'} lg:hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-200 shrink-0`}
+          className="flex lg:hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-200 shrink-0"
           title={sp({
             technical: 'Toggle gateway controls',
             platform: 'Toggle gateway controls',
@@ -732,7 +698,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div>
                   <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">{sp({ technical: 'Persona (API key)', eng: 'Persona (API key)', analysts: 'Acting as', support: 'Acting as' })}</div>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {PERSONAS.map((persona) => personaDisplay(persona, customerTheme.industry)).map((p) => (
+                    {PERSONAS.map((p) => (
                       <button
                         key={p.id}
                         type="button"

@@ -6,7 +6,7 @@ description: "Mandatory security, governance, PII masking, authentication, and s
 
 # Security & API Governance Rules
 
-All Apigee proxies, Python ADK services, and frontend clients must adhere to enterprise security standards:
+All Apigee proxies, backend services, and frontend clients must adhere to enterprise security standards:
 
 ## 1. Authentication & Authorization
 - **Never hardcode secrets or service account keys** into proxy XML, Python code, or React components. Always use environment variables, Secret Manager, or Apigee Key-Value Maps (KVMs).

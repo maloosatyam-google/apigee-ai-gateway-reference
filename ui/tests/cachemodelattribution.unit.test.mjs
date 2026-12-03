@@ -210,4 +210,51 @@ describe("apigeeClient.ts - model attribution on a semantic cache hit", () => {
       );
     });
   });
+
+  describe("5. Semantic cache demo bounds Gemini 4 Carbon latency without breaking flow.sys_tag parity", () => {
+    const playgroundCode = stripComments(
+      fs.readFileSync(path.resolve(__dirname, "../src/components/ChatPlayground.tsx"), "utf8")
+    );
+    const settingsCode = stripComments(
+      fs.readFileSync(path.resolve(__dirname, "../src/services/defaultSettings.ts"), "utf8")
+    );
+    const serverCode = stripComments(
+      fs.readFileSync(path.resolve(__dirname, "../server.js"), "utf8")
+    );
+
+    it("defines CACHE_DEMO_SYSTEM_INSTRUCTION and CACHE_DEMO_THINKING_LEVEL = 'LOW'", () => {
+      assert.match(settingsCode, /CACHE_DEMO_SYSTEM_INSTRUCTION\s*=\s*['"][^'"]+220 words/);
+      assert.match(settingsCode, /CACHE_DEMO_THINKING_LEVEL\s*=\s*['"]LOW['"]/);
+    });
+
+    it("sends identical CACHE_DEMO_REQUEST_OPTIONS on both handleCacheStep steps and no-cache preset", () => {
+      assert.match(
+        playgroundCode,
+        /const CACHE_DEMO_REQUEST_OPTIONS:\s*PromptRequestOptions\s*=\s*\{[\s\S]*?stateless:\s*true[\s\S]*?systemInstruction:\s*CACHE_DEMO_SYSTEM_INSTRUCTION[\s\S]*?thinkingLevel:\s*CACHE_DEMO_THINKING_LEVEL[\s\S]*?\}/
+      );
+      const uses = playgroundCode.match(/CACHE_DEMO_REQUEST_OPTIONS/g) || [];
+      assert.ok(
+        uses.length >= 3,
+        "CACHE_DEMO_REQUEST_OPTIONS must be declared once and passed in both handleSelectSample and handleCacheStep"
+      );
+    });
+
+    it("scopes generationConfig.thinkingConfig to gemini-* targets and forwards systemInstruction", () => {
+      assert.ok(
+        clientExecutable.includes("requestBody.systemInstruction ="),
+        "apigeeClient must forward requestOptions.systemInstruction"
+      );
+      assert.ok(
+        clientExecutable.includes("targetModel.startsWith('gemini-')") &&
+          clientExecutable.includes("generationConfig.thinkingConfig = { thinkingLevel: requestOptions.thinkingLevel }"),
+        "apigeeClient must attach thinkingConfig.thinkingLevel only for gemini-* models"
+      );
+    });
+
+    it("gives server.js /api/ai-* proxy an explicit 125s timeout above Apigee's 120s io.timeout and returns 504 on timeout", () => {
+      assert.match(serverCode, /PROXY_UPSTREAM_TIMEOUT_MS\s*=\s*125_000/);
+      assert.ok(serverCode.includes("AbortSignal.timeout(PROXY_UPSTREAM_TIMEOUT_MS)"));
+      assert.ok(serverCode.includes("isTimeout ? 504 : 502"));
+    });
+  });
 });

@@ -27,6 +27,18 @@ import {
   mcpTestAppName,
   classifyToolCall,
 } from './mcpGovernance.js';
+import {
+  UI_MANAGED_PROXIES,
+  unzipBundle,
+  zipBundle,
+  assertWritableDevProxy,
+  normalizeServiceAccount,
+  repoPathForProxyFile,
+  summarizeProxyBundle,
+  sliceBundleFile,
+  shortBundleFileLabel,
+  applyBundleFileEdit,
+} from './proxyBundles.js';
 import { consultSkill, loadSkillDigest } from './skillConsult.js';
 import {
   productTestAppName,
@@ -208,6 +220,38 @@ export function createAdminAgentService({
       return { ok: res.ok, status: res.status, json, text };
     } catch (err) {
       return { ok: false, status: 0, json: null, text: '', error: err?.message || String(err) };
+    }
+  }
+
+  /** Binary GET (bundle download) and binary POST (bundle import) on Apigee Management API. */
+  async function apigeeBinary(pathSuffix, { method = 'GET', body } = {}) {
+    const token = await getToken();
+    if (!token) {
+      return { ok: false, status: 503, json: null, text: 'no_gcp_token', buffer: null, error: 'Could not obtain a GCP access token.' };
+    }
+    try {
+      const res = await fetchImpl(`${APIGEE_BASE}/${org}${pathSuffix}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body ? { 'Content-Type': 'application/octet-stream' } : {}),
+        },
+        ...(body ? { body } : {}),
+      });
+      if (method === 'GET' && res.ok) {
+        const ab = typeof res.arrayBuffer === 'function' ? await res.arrayBuffer() : res.buffer;
+        return { ok: true, status: res.status, buffer: Buffer.from(ab || []), json: null, text: '' };
+      }
+      const text = typeof res.text === 'function' ? await res.text() : '';
+      let json = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
+      return { ok: res.ok, status: res.status, json, text, buffer: null };
+    } catch (err) {
+      return { ok: false, status: 0, json: null, text: '', buffer: null, error: err?.message || String(err) };
     }
   }
 
@@ -805,6 +849,234 @@ export function createAdminAgentService({
   }
 
   // -------------------------------------------------------------------------
+  // Proxy bundle inspection & dev-only policy updates
+  // -------------------------------------------------------------------------
+
+  const proxyBundleCache = new Map();
+  const MAX_BUNDLE_CACHE = 16;
+  const BUNDLE_CACHE_TTL_MS = 300_000;
+
+  function putBundleCache(key, entries) {
+    proxyBundleCache.set(key, { at: now(), entries });
+    while (proxyBundleCache.size > MAX_BUNDLE_CACHE) {
+      const oldest = proxyBundleCache.keys().next().value;
+      proxyBundleCache.delete(oldest);
+    }
+  }
+
+  async function readProxyMeta(proxy) {
+    const res = await apigee(`/apis/${encodeURIComponent(proxy)}`);
+    if (res.status === 404) {
+      throw new AdminAgentError(
+        `No Apigee proxy named "${proxy}" in org ${org}. Call list_proxy_files() without "proxy" to see deployed proxies.`,
+        'not_found'
+      );
+    }
+    if (!res.ok) {
+      throw new AdminAgentError(`Could not read proxy metadata for "${proxy}" (HTTP ${res.status}).`, 'apigee_error');
+    }
+    return {
+      name: res.json?.name || proxy,
+      space: res.json?.space || '',
+      latestRevisionId: String(res.json?.latestRevisionId || ''),
+    };
+  }
+
+  async function readProxyDeployment(proxy, env) {
+    const res = await apigee(`/environments/${encodeURIComponent(env)}/apis/${encodeURIComponent(proxy)}/deployments`);
+    if (res.status === 404) return { deployed: false, revision: null, serviceAccount: '' };
+    if (!res.ok) {
+      throw new AdminAgentError(
+        `Could not read ${env} deployments for "${proxy}" (HTTP ${res.status}).`,
+        'apigee_error'
+      );
+    }
+    const dep = (res.json?.deployments || [])[0];
+    if (!dep || !dep.revision) return { deployed: false, revision: null, serviceAccount: '' };
+    return {
+      deployed: true,
+      revision: String(dep.revision),
+      serviceAccount: normalizeServiceAccount(dep.serviceAccount),
+    };
+  }
+
+  async function fetchRevisionEntries(proxy, revision) {
+    const cacheKey = `${proxy}@${revision}`;
+    const hit = proxyBundleCache.get(cacheKey);
+    if (hit && now() - hit.at < BUNDLE_CACHE_TTL_MS) return hit.entries;
+
+    const res = await apigeeBinary(
+      `/apis/${encodeURIComponent(proxy)}/revisions/${encodeURIComponent(String(revision))}?format=bundle`
+    );
+    if (!res.ok || !res.buffer) {
+      throw new AdminAgentError(
+        `Could not download bundle for ${proxy} rev ${revision} (HTTP ${res.status}).`,
+        'apigee_error'
+      );
+    }
+    const entries = unzipBundle(res.buffer);
+    putBundleCache(cacheKey, entries);
+    return entries;
+  }
+
+  async function loadProxyBundle(proxy, env = 'prod') {
+    const [meta, dep] = await Promise.all([readProxyMeta(proxy), readProxyDeployment(proxy, env)]);
+    if (!dep.deployed) {
+      throw new AdminAgentError(`Proxy "${proxy}" has no active deployment in "${env}".`, 'not_found');
+    }
+    const entries = await fetchRevisionEntries(proxy, dep.revision);
+    return {
+      proxy,
+      env,
+      revision: dep.revision,
+      space: meta.space,
+      serviceAccount: dep.serviceAccount,
+      entries,
+    };
+  }
+
+  const PRIORITY_PROXIES = ['ai-gateway-v1', 'mcp', 'customer-service-v1', 'business-insights-v1'];
+
+  async function listProxyFiles({ proxy, env }) {
+    if (!proxy) {
+      const res = await apigee(`/environments/${encodeURIComponent(env)}/deployments`);
+      if (!res.ok) {
+        throw new AdminAgentError(`Could not list ${env} proxy deployments (HTTP ${res.status}).`, 'apigee_error');
+      }
+      const deployments = [...(res.json?.deployments || [])].sort((a, b) => {
+        const pa = PRIORITY_PROXIES.indexOf(a.apiProxy);
+        const pb = PRIORITY_PROXIES.indexOf(b.apiProxy);
+        if (pa >= 0 || pb >= 0) return (pa < 0 ? 999 : pa) - (pb < 0 ? 999 : pb);
+        return String(a.apiProxy || '').localeCompare(String(b.apiProxy || ''));
+      });
+      return {
+        env,
+        count: deployments.length,
+        proxies: deployments.map((d) => ({
+          proxy: d.apiProxy,
+          revision: String(d.revision),
+          editableOnDev: !UI_MANAGED_PROXIES.has(d.apiProxy),
+        })),
+      };
+    }
+    const bundle = await loadProxyBundle(proxy, env);
+    return summarizeProxyBundle(bundle);
+  }
+
+  async function readProxyFile({ proxy, path, env, startLine, endLine }) {
+    const bundle = await loadProxyBundle(proxy, env);
+    return sliceBundleFile({
+      proxy: bundle.proxy,
+      env: bundle.env,
+      revision: bundle.revision,
+      entries: bundle.entries,
+      requestedPath: path,
+      startLine,
+      endLine,
+    });
+  }
+
+  /**
+   * Deploy a proxy revision ONLY to the `dev` environment. Hard-wired to
+   * `/environments/dev` — there is no parameter that can target `prod`.
+   */
+  async function deployDevProxyRevision(proxy, revision, serviceAccount) {
+    assertWritableDevProxy(proxy);
+    assertDevOnlyEnvironments(['dev']);
+    const sa = normalizeServiceAccount(serviceAccount);
+    const qs = `?override=true${sa ? `&serviceAccount=${encodeURIComponent(sa)}` : ''}`;
+    const res = await apigee(
+      `/environments/dev/apis/${encodeURIComponent(proxy)}/revisions/${encodeURIComponent(String(revision))}/deployments${qs}`,
+      { method: 'POST' }
+    );
+    if (!res.ok) {
+      throw new AdminAgentError(
+        `Apigee refused to deploy ${proxy} rev ${revision} to dev (HTTP ${res.status})${
+          res.json?.error?.message ? `: ${res.json.error.message}` : ''
+        }`,
+        'apigee_error'
+      );
+    }
+    return res.json;
+  }
+
+  async function updateDevProxyPolicy(args, { skillCitations = [] } = {}) {
+    const proxy = assertWritableDevProxy(args.proxy);
+    const [meta, devDep, prodDep] = await Promise.all([
+      readProxyMeta(proxy),
+      readProxyDeployment(proxy, 'dev'),
+      readProxyDeployment(proxy, 'prod'),
+    ]);
+    const baseRevision = devDep.revision || prodDep.revision || meta.latestRevisionId;
+    if (!baseRevision) {
+      throw new AdminAgentError(`Proxy "${proxy}" has no existing revision to base a dev update on.`, 'not_found');
+    }
+    const serviceAccount =
+      devDep.serviceAccount || prodDep.serviceAccount || `ai-client@${org}.iam.gserviceaccount.com`;
+
+    const entries = await fetchRevisionEntries(proxy, baseRevision);
+    const edit = applyBundleFileEdit(entries, args);
+    const zipBuffer = zipBundle(edit.nextEntries);
+
+    const spaceParam = meta.space ? `&space=${encodeURIComponent(meta.space)}` : '';
+    const imported = await apigeeBinary(
+      `/apis?name=${encodeURIComponent(proxy)}&action=import${spaceParam}`,
+      { method: 'POST', body: zipBuffer }
+    );
+    if (!imported.ok) {
+      throw new AdminAgentError(
+        `Apigee rejected the updated bundle for "${proxy}" (HTTP ${imported.status})${
+          imported.json?.error?.message ? `: ${imported.json.error.message}` : ''
+        }`,
+        'apigee_error'
+      );
+    }
+    const newRevision = String(imported.json?.revision || '').trim();
+    if (!newRevision) {
+      throw new AdminAgentError(`Apigee import for "${proxy}" returned no revision number.`, 'apigee_error');
+    }
+
+    await deployDevProxyRevision(proxy, newRevision, serviceAccount);
+    putBundleCache(`${proxy}@${newRevision}`, edit.nextEntries);
+
+    const prevLabel = devDep.revision ? `rev ${devDep.revision}` : `base rev ${baseRevision}`;
+    const change = {
+      changeId: newChangeId(randomHex),
+      kind: 'proxy_policy',
+      productName: `${proxy} (rev ${newRevision} on dev)`,
+      sourceProduct: '',
+      env: 'dev',
+      summary:
+        args.summary ||
+        `${proxy}: ${edit.created ? 'added' : 'updated'} ${shortBundleFileLabel(edit.path)} on dev (${prevLabel} → rev ${newRevision})`,
+      diff: edit.diff,
+      unifiedDiff: edit.unifiedDiff,
+      filePath: edit.path,
+      repoPath: repoPathForProxyFile(proxy, edit.path),
+      afterContent: edit.afterContent,
+      capabilities: ['guardrails'],
+      appliedAt: new Date(now()).toISOString(),
+      status: 'applied',
+      ...(skillCitations.length ? { skillCitations } : {}),
+    };
+    changes.record(
+      change,
+      JSON.stringify({
+        proxy,
+        previousDevRevision: devDep.revision || null,
+        newRevision,
+        serviceAccount,
+      })
+    );
+    return {
+      change,
+      newRevision,
+      previousDevRevision: devDep.revision || null,
+      prodRevision: prodDep.revision || null,
+    };
+  }
+
+  // -------------------------------------------------------------------------
   // Finance: wallets, rate plans, dev rate card
   // -------------------------------------------------------------------------
 
@@ -1063,6 +1335,27 @@ export function createAdminAgentService({
       await writeDevRateCard(entry.snapshotRaw);
       return changes.setStatus(changeId, 'reverted');
     }
+    if (kind === 'proxy_policy') {
+      const { proxy, previousDevRevision, newRevision, serviceAccount } = JSON.parse(entry.snapshotRaw);
+      assertWritableDevProxy(proxy);
+      if (previousDevRevision) {
+        await deployDevProxyRevision(proxy, previousDevRevision, serviceAccount);
+      } else if (newRevision) {
+        const res = await apigee(
+          `/environments/dev/apis/${encodeURIComponent(proxy)}/revisions/${encodeURIComponent(String(newRevision))}/deployments`,
+          { method: 'DELETE' }
+        );
+        if (!res.ok && res.status !== 404) {
+          throw new AdminAgentError(
+            `Could not undeploy ${proxy} rev ${newRevision} from dev (HTTP ${res.status})${
+              res.json?.error?.message ? `: ${res.json.error.message}` : ''
+            }`,
+            'apigee_error'
+          );
+        }
+      }
+      return changes.setStatus(changeId, 'reverted');
+    }
     // Only ever a dev product: the agent has no write path to a live tier, so
     // there is no second snapshot to unwind.
     const snapshot = JSON.parse(entry.snapshotRaw);
@@ -1244,6 +1537,56 @@ export function createAdminAgentService({
             ok: out.found,
           });
           return out;
+        }
+        case 'list_proxy_files': {
+          const out = await listProxyFiles(args);
+          events.push({
+            type: 'tool_call',
+            name,
+            summary: out.proxies && !out.policies
+              ? `Listed ${out.count} deployed proxies on ${out.env}`
+              : `Inspected ${out.proxy} (${out.env} rev ${out.revision}): ${out.policies.length} policies · ${out.scripts.length} scripts`,
+            ok: true,
+          });
+          return out;
+        }
+        case 'read_proxy_file': {
+          const out = await readProxyFile(args);
+          events.push({
+            type: 'tool_call',
+            name,
+            summary: `Read ${out.proxy}:${shortBundleFileLabel(out.path)} lines ${out.startLine}–${out.endLine} (${out.env} rev ${out.revision})`,
+            ok: true,
+          });
+          return out;
+        }
+        case 'update_dev_proxy_policy': {
+          assertRoleAllows(role, ['guardrails']);
+          const consulted = Array.isArray(ctx.consulted) ? ctx.consulted : [];
+          if (consulted.length === 0) {
+            events.push({ type: 'tool_call', name, summary: 'Refused: consult_skill must come first', ok: false });
+            return {
+              error:
+                'Proxy policy changes need the playbook first: call consult_skill (skill "apigee-proxy-builder" or "ai-gateway-policy-manager") in this turn, then retry the same change.',
+            };
+          }
+          const { change, newRevision, previousDevRevision, prodRevision } = await updateDevProxyPolicy(args, {
+            skillCitations: [...new Set(consulted)].slice(0, 6),
+          });
+          events.push({ type: 'tool_call', name, summary: change.summary, ok: true });
+          events.push({ type: 'change', change });
+          return {
+            applied: true,
+            changeId: change.changeId,
+            proxy: args.proxy,
+            path: change.filePath,
+            repoPath: change.repoPath,
+            previousDevRevision,
+            newDevRevision: newRevision,
+            prodRevision,
+            propagationNote: 'Apigee takes ~15-30s to roll the new proxy revision out across dev message processors.',
+            diff: change.diff,
+          };
         }
         case 'revert_change': {
           const change = await revertChange(args.changeId, role);
@@ -1523,6 +1866,9 @@ export function createAdminAgentService({
       revertChange,
       topupWallet,
       updateDevRateCard,
+      updateDevProxyPolicy,
+      listProxyFiles,
+      readProxyFile,
       readWallet,
       runDevTest,
       executeTool,

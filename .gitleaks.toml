@@ -16,6 +16,6 @@ regexes = [
   '''(?i)your[-_]?(api[-_]?key|secret|token)''',
   '''(?i)example\.com''',
   '''demo-project''',
-  # Apigee proxy names such as "llm-passthrough-v1" (matched by generic-api-key on apiSource).
+  # Apigee proxy names such as "ai-gateway-v1" (matched by generic-api-key on apiSource).
   '''^[a-z0-9]+(-[a-z0-9]+)*-v[0-9]+$''',
 ]

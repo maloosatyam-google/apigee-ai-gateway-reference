@@ -1,6 +1,5 @@
 import { GCP_PROJECT_ID, APIGEE_ORG, APIGEE_BASE_PROD, APIGEE_BASE_DEV, AI_BASE_PROD, AI_BASE_DEV, SSO_USER_EMAIL, DEMO_ADMIN_EMAIL, PERSONA_APP_DEVELOPERS, UI_MGMT_SA, publicRuntimeConfig } from './server/deployConfig.js';
 import { defineConfig, loadEnv } from 'vite'
-import { APIGEE_HOSTS } from './server/industryMcp.js'
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -8,20 +7,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 // @ts-ignore -- plain-JS ESM module shared with server.js (no .d.ts).
 import { createAdminAgentService } from './server/adminAgentService.js'
-import { createAgentShowcaseService } from './server/agentShowcase.js'
-import { createThemeLibraryService, THEME_BUCKET } from './server/themeLibrary.js'
-import { createModelWatchService } from './server/modelWatch.js'
-import { handleReloadHint } from './server/reloadHint.js'
 import { mintSyntheticIdentityToken } from './server/adminAgentCore.js'
 import { applyLedgerToBalance, fetchApigeeWallet, recordDebit } from './server/walletLedger.js'
 import { buildToolsAnalytics, toolsStatsUrl } from './server/toolsAnalytics.js'
 import { handleToolLogs } from './server/toolLogs.js'
-import { handleAgentAnalytics } from './server/agentAnalytics.js'
 import { handleDemoReset } from './server/demoReset.js'
 import { DEFAULT_PRODUCTS } from './server/defaultProducts.js'
+// @ts-ignore -- plain-JS ESM module shared with server.js (no .d.ts).
+import { DEFAULT_MCP_PRODUCTS } from './server/defaultMcpProducts.js'
 import { PERSONA_PRODUCTS, personaTierForApps } from './server/personas.js'
 import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js'
-import { handleConsoleProducts, handleConsoleProductsReset, normalizeConsoleEnv, consoleWriteGuard } from './server/consoleEnv.js'
+import {
+  handleConsoleProducts,
+  handleConsoleProductsReset,
+  handleConsoleMcpProducts,
+  handleConsoleMcpProductsReset,
+  normalizeConsoleEnv,
+  consoleWriteGuard,
+} from './server/consoleEnv.js'
 
 // In-memory token cache for Apigee Management API
 let cachedToken = ''
@@ -1305,12 +1308,6 @@ export default defineConfig(({ mode }) => {
             await handleToolLogs(req, res, { parsedUrl: u, getToken: getGcpAccessToken });
           });
 
-          // The Agent Showcase agents' history (Apigee stats + logs); same module as server.js.
-          server.middlewares.use('/api/analytics/agent-stats', async (req, res) => {
-            const u = new URL((req as any).originalUrl || req.url || '/', `http://${req.headers.host || 'localhost'}`);
-            await handleAgentAnalytics(req, res, { parsedUrl: u, getToken: getGcpAccessToken });
-          });
-
           // Restore the Customer Service API's seed data (demo start); same module as server.js.
           server.middlewares.use('/api/demo/reset', async (req, res) => {
             await handleDemoReset(req, res);
@@ -1802,6 +1799,12 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use('/api/products', async (req, res) => {
             await handleConsoleProducts(req, res, { parsedUrl: consoleUrl(req), getToken: getGcpAccessToken, defaultProducts: DEFAULT_PRODUCTS });
           });
+          server.middlewares.use('/api/mcp-products/reset', async (req, res) => {
+            await handleConsoleMcpProductsReset(req, res, { parsedUrl: consoleUrl(req), getToken: getGcpAccessToken, defaultMcpProducts: DEFAULT_MCP_PRODUCTS });
+          });
+          server.middlewares.use('/api/mcp-products', async (req, res) => {
+            await handleConsoleMcpProducts(req, res, { parsedUrl: consoleUrl(req), getToken: getGcpAccessToken, defaultMcpProducts: DEFAULT_MCP_PRODUCTS });
+          });
 
           // 14. /api/admin-agent/* -- same service module server.js mounts, so
           // dev and production share one implementation and one set of guards.
@@ -1818,48 +1821,6 @@ export default defineConfig(({ mode }) => {
             const fullUrl = (req as any).originalUrl || req.url || '/';
             const parsedUrl = new URL(fullUrl, `http://${req.headers.host || 'localhost'}`);
             await adminAgentService.handleRequest(req, res, parsedUrl);
-          });
-
-          // 15. /api/agent-showcase/* -- same module server.js mounts.
-          const agentShowcaseService = createAgentShowcaseService({
-            getToken: getGcpAccessToken,
-            provision: (org: string, token: string, email: string) =>
-              provisionUserDeveloperAndApp(org, token, email, '', '', '', { allowCreate: false }),
-            defaultEmail: SSO_USER_EMAIL,
-          });
-          server.middlewares.use('/api/agent-showcase', async (req, res) => {
-            const fullUrl = (req as any).originalUrl || req.url || '/';
-            const parsedUrl = new URL(fullUrl, `http://${req.headers.host || 'localhost'}`);
-            await agentShowcaseService.handleRequest(req, res, parsedUrl);
-          });
-
-          // 16. /api/themes/* -- same module server.js mounts.
-          const themeLibraryService = createThemeLibraryService({
-            getToken: getGcpAccessToken,
-            provision: (org: string, token: string, email: string) =>
-              provisionUserDeveloperAndApp(org, token, email, '', '', '', { allowCreate: false }),
-            identityToken: (email: string) => mintSyntheticIdentityToken(email, email.split('@')[0]),
-            defaultEmail: SSO_USER_EMAIL,
-          });
-          // 17. /api/model-watch[/run] -- same module server.js mounts.
-          const modelWatchService = createModelWatchService({
-            getToken: getGcpAccessToken,
-            org: APIGEE_ORG,
-            project: GCP_PROJECT_ID,
-            bucket: env.MODEL_WATCH_BUCKET || THEME_BUCKET,
-            personaProducts: PERSONA_PRODUCTS,
-          });
-          server.middlewares.use('/api/model-watch', async (req, res) => {
-            const fullUrl = (req as any).originalUrl || req.url || '/';
-            const parsedUrl = new URL(fullUrl, `http://${req.headers.host || 'localhost'}`);
-            await modelWatchService.handleRequest(req, res, parsedUrl);
-          });
-          // Hard-refresh hint for the SPA (see server/reloadHint.js).
-          server.middlewares.use('/reload-hint.js', (req, res) => handleReloadHint(req, res));
-          server.middlewares.use('/api/themes', async (req, res) => {
-            const fullUrl = (req as any).originalUrl || req.url || '/';
-            const parsedUrl = new URL(fullUrl, `http://${req.headers.host || 'localhost'}`);
-            await themeLibraryService.handleRequest(req, res, parsedUrl);
           });
         },
       },
@@ -1891,39 +1852,6 @@ export default defineConfig(({ mode }) => {
           rewrite: (path) => path.replace(/^\/api\/mcp-prod/, ''),
           secure: false,
         },
-        '/api/bigquery-mcp-dev': {
-          target: `${APIGEE_BASE_DEV}/bigquery/mcp`,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/bigquery-mcp-dev/, ''),
-          secure: false,
-        },
-        '/api/bigquery-mcp-prod': {
-          target: `${APIGEE_BASE_PROD}/bigquery/mcp`,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/bigquery-mcp-prod/, ''),
-          secure: false,
-        },
-        '/api/servicenow-mcp-dev': {
-          target: `${APIGEE_BASE_DEV}/servicenow/mcp`,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/servicenow-mcp-dev/, ''),
-          secure: false,
-        },
-        // Industry pack MCP proxies: /api/industry-mcp-<env>/<id> -> <host>/<id>/mcp.
-        // VITE_INDUSTRY_APIS_LOCAL (e.g. http://localhost:8091) targets a local industry-apis
-        // with no gateway in between (see server/industryMcp.js).
-        ...Object.fromEntries((['dev', 'prod'] as const).map((e) => [`/api/industry-mcp-${e}`, {
-          target: env.VITE_INDUSTRY_APIS_LOCAL || APIGEE_HOSTS[e],
-          changeOrigin: true,
-          secure: false,
-          rewrite: (path: string) => path.replace(new RegExp(`^/api/industry-mcp-${e}/([a-z][a-z0-9-]*)/?$`), '/$1/mcp'),
-        }])),
-        '/api/servicenow-mcp-prod': {
-          target: `${APIGEE_BASE_PROD}/servicenow/mcp`,
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/servicenow-mcp-prod/, ''),
-          secure: false,
-        },
       },
     },
     build: {
@@ -1948,9 +1876,6 @@ export default defineConfig(({ mode }) => {
               if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('scheduler')) {
                 return 'vendor-react';
               }
-            }
-            if (id.includes('/src/data/industryPacks')) {
-              return 'data-industries';
             }
             if (id.includes('/src/components/ArchitectureBlueprintModal')) {
               return 'ui-blueprint';

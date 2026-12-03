@@ -437,11 +437,17 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
     }>();
 
     const colorPalette: Record<string, { color: string; badge: string }> = {
+      'gemini-4-carbon': { color: '#4338ca', badge: 'Cb' },          // Indigo-700
+      'gemini-4-neon': { color: '#0891b2', badge: 'Ne' },            // Cyan-600
+      'gemini-4-hydrogen': { color: '#0ea5e9', badge: 'Hy' },        // Sky-500
       'gemini-4-argon': { color: '#7c3aed', badge: 'Ar' },           // Violet-600
-      'claude-opus-5-5': { color: '#9333ea', badge: 'Op' },          // Purple (historical)
+      'claude-opus-5-5': { color: '#9333ea', badge: 'Op' },          // Purple-600
+      'claude-opus-5': { color: '#7e22ce', badge: 'O5' },            // Purple-700
+      'claude-sonnet-5': { color: '#db2777', badge: 'Sn' },          // Pink-600
       'claude-haiku-5-5': { color: '#0d9488', badge: 'Hk' },         // Teal-600
       'gemini-2.5-flash': { color: '#0284c7', badge: 'F2' },         // Sky
       'gemini-3.5-flash-lite': { color: '#059669', badge: 'Fl' },    // Emerald
+      // Retired 2026-11: kept so historical traffic still gets its colour.
       'gemini-3.6-flash': { color: '#d97706', badge: 'F6' },         // Amber-600
       'gemini-3.8-flash': { color: '#c2410c', badge: 'F8' },         // Orange-700
       // Retired 2026-10: kept so historical traffic still gets its colour.

@@ -13,15 +13,11 @@
 #   vectorsearch    Vertex AI Vector Search index + public endpoint for the semantic cache
 #                   (first run takes ~30-60 min; writes the IDs back into .env)
 #   datacollectors  Apigee analytics data collectors (dc_*) used by the proxies
-#   backends        Cloud Run backends: customer-service-api, business-insights-api,
-#                   industry-apis, servicenow-mcp-server, agent-showcase-api
+#   backends        Cloud Run backends: customer-service-api, business-insights-api
 #   kvms            Apigee KVMs: rate card and business-API config
 #   proxies         deploy every proxy in apigee/proxies to APIGEE_ENV_DEV and APIGEE_ENV_PROD
-#   products        API products, developers, apps and industry packs
-#   bucket          GCS bucket for the customer theme library
+#   products        API products, developers and apps
 #   ui              build and deploy the UI to Cloud Run (ui/scripts/deploy_prod.sh)
-#   modelwatch      daily pricing & model watch: Cloud Run job + Cloud Scheduler
-#                   (services/model-watch/deploy.sh)
 #
 # Prerequisites: gcloud (logged in as a project Owner or equivalent), Node 20+, Python 3.10+,
 # an Apigee X org in the project with two environments attached to environment groups whose
@@ -44,7 +40,7 @@ for a in "$@"; do
     *) STEPS+=("$a") ;;
   esac
 done
-ALL_STEPS=(apis iam modelarmor vectorsearch datacollectors backends kvms proxies products bucket ui modelwatch)
+ALL_STEPS=(apis iam modelarmor vectorsearch datacollectors backends kvms proxies products ui)
 [ "${#STEPS[@]}" -eq 0 ] && STEPS=("${ALL_STEPS[@]}")
 
 require_config GCP_PROJECT_ID GCP_REGION APIGEE_ORG APIGEE_HOST_PROD DEMO_ADMIN_EMAIL
@@ -91,8 +87,7 @@ do_apis() {
   step "APIs"
   local apis=(apigee.googleapis.com aiplatform.googleapis.com generativelanguage.googleapis.com
     modelarmor.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-    iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com storage.googleapis.com
-    bigquery.googleapis.com apihub.googleapis.com cloudresourcemanager.googleapis.com)
+    iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com cloudresourcemanager.googleapis.com)
   local enabled; enabled="$(gc services list --enabled --format='value(config.name)')"
   local todo=()
   for a in "${apis[@]}"; do
@@ -118,8 +113,8 @@ do_iam() {
   for r in roles/apigee.admin roles/apigee.monetizationAdmin roles/logging.viewer roles/aiplatform.user; do
     grant "serviceAccount:${UI_MGMT_SA}" "$r"
   done
-  for r in roles/aiplatform.user roles/modelarmor.user roles/logging.logWriter roles/bigquery.dataViewer \
-           roles/bigquery.jobUser roles/iam.serviceAccountTokenCreator; do
+  for r in roles/aiplatform.user roles/modelarmor.user roles/logging.logWriter \
+           roles/iam.serviceAccountTokenCreator; do
     grant "serviceAccount:${PROXY_SA}" "$r"
   done
   # Local development impersonates the UI SA (ui/server/deployConfig.js -> UI_MGMT_SA).
@@ -219,13 +214,8 @@ deploy_source_service() { # name source-dir extra-env invoker...
 
 do_backends() {
   step "Cloud Run backends"
-  node "${ROOT}/industries/sync.js" >/dev/null 2>&1 || true
   deploy_source_service customer-service-api "${ROOT}/services" "SERVICE=customer-service" "$PROXY_SA" "$UI_MGMT_SA"
   deploy_source_service business-insights-api "${ROOT}/services" "SERVICE=business-insights" "$PROXY_SA" "$UI_MGMT_SA"
-  deploy_source_service industry-apis "${ROOT}/services" "SERVICE=industry-apis" "$PROXY_SA" "$UI_MGMT_SA"
-  deploy_source_service servicenow-mcp-server "${ROOT}/mcp-servers/servicenow" "APIGEE_HOST_PROD=${APIGEE_HOST_PROD}" "$PROXY_SA"
-  if gc run services describe agent-showcase-api --region "$R" >/dev/null 2>&1; then ok "Cloud Run agent-showcase-api"
-  else miss "Cloud Run agent-showcase-api"; $CHECK || bash "${ROOT}/agents/deploy.sh"; fi
 }
 
 do_kvms() {
@@ -275,20 +265,6 @@ do_products() {
   fi
   python3 "${ROOT}/apigee/scripts/provision_unified_credentials.py" --org "$APIGEE_ORG" --dev "$DEMO_ADMIN_EMAIL"
   python3 "${ROOT}/apigee/scripts/provision_business_products.py"
-  for pack in "${ROOT}"/industries/*.json; do
-    python3 "${ROOT}/apigee/scripts/provision_industry_pack.py" "$(basename "$pack" .json)" || true
-  done
-}
-
-do_bucket() {
-  step "Theme library bucket"
-  if gcloud storage buckets describe "gs://${THEME_BUCKET}" --project "$P" >/dev/null 2>&1; then ok "gs://${THEME_BUCKET}"
-  else
-    miss "gs://${THEME_BUCKET}"
-    $CHECK || { gcloud storage buckets create "gs://${THEME_BUCKET}" --project "$P" --location "$R" --uniform-bucket-level-access >/dev/null; ok "created"; }
-  fi
-  $CHECK || gcloud storage buckets add-iam-policy-binding "gs://${THEME_BUCKET}" \
-    --member "serviceAccount:${UI_MGMT_SA}" --role roles/storage.objectAdmin >/dev/null
 }
 
 do_ui() {
@@ -300,17 +276,9 @@ do_ui() {
   echo "  Put the service behind IAP + an HTTPS load balancer: docs/cloud_run_iap_deployment_guide.md"
 }
 
-do_modelwatch() {
-  step "Daily pricing & model watch"
-  if gc run jobs describe model-watch --region "$R" >/dev/null 2>&1; then ok "Cloud Run job model-watch"
-  else miss "Cloud Run job model-watch"; fi
-  $CHECK && return
-  bash "${ROOT}/services/model-watch/deploy.sh"
-}
-
 for s in "${STEPS[@]}"; do
   case "$s" in
-    apis|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|proxies|products|bucket|ui|modelwatch) "do_$s" ;;
+    apis|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|proxies|products|ui) "do_$s" ;;
     *) echo "Unknown step: $s (valid: ${ALL_STEPS[*]})" >&2; exit 2 ;;
   esac
 done

@@ -12,7 +12,15 @@
  * with no or an unknown env is treated as prod and refused.
  */
 import { buildDevClone, APIGEE_DEV_SUFFIX } from './adminAgentCore.js';
-import { PERSONA_PRODUCTS } from './personas.js';
+import {
+  buildMcpDevClone,
+  isMcpProduct,
+  isMcpDevName,
+  mcpDevNameFor,
+  MCP_DEV_DISPLAY_SUFFIX,
+  assertWritableMcpDev,
+} from './mcpGovernance.js';
+import { PERSONAS, PERSONA_PRODUCTS } from './personas.js';
 import { APIGEE_ORG } from './deployConfig.js';
 
 export const ORG = APIGEE_ORG;
@@ -23,6 +31,25 @@ export const PROD_READ_ONLY_MESSAGE =
 
 /** Console tiers (one per persona), in logical (live) names. */
 export const CONSOLE_TIERS = [...PERSONA_PRODUCTS];
+
+/** Default MCP persona tiers, in logical (live) names. */
+export const CONSOLE_MCP_TIERS = PERSONAS.map((p) => p.mcpProduct);
+
+const MCP_TIER_RE = /^[A-Za-z0-9 -]{3,120}$/;
+
+/** True when `tier` is a valid live (non-Dev) MCP API product name. */
+export function isValidConsoleMcpTier(tier) {
+  if (typeof tier !== 'string') return false;
+  const t = tier.trim();
+  if (!MCP_TIER_RE.test(t) || isMcpDevName(t)) return false;
+  return t.includes('Tools MCP');
+}
+
+/** Apigee resource name for an MCP console tier in an environment view. */
+export function apigeeNameForMcpTier(tier, env) {
+  if (!isValidConsoleMcpTier(tier)) throw new Error(`Unknown MCP product "${tier}"`);
+  return env === 'dev' ? mcpDevNameFor(tier) : tier;
+}
 
 /**
  * 'dev' | 'prod'. Anything missing or unrecognised falls back to `fallback`, which
@@ -64,10 +91,40 @@ export function toApigeeProduct(consoleProduct, tier, env) {
   delete out.lastModifiedAt;
   delete out.apigeeName;
   delete out.env;
+  delete out.missing;
   out.name = apigeeNameForTier(tier, env);
   if (env === 'dev') {
     // A dev clone must never be attached to prod, whatever the client sent.
     out.environments = ['dev'];
+  }
+  return out;
+}
+
+/** Present an Apigee MCP product under its logical (live) product name. */
+export function toConsoleMcpProduct(apigeeProduct, tier, env) {
+  return { ...apigeeProduct, name: tier, apigeeName: apigeeProduct?.name || apigeeNameForMcpTier(tier, env), env };
+}
+
+/** Inverse of toConsoleMcpProduct for a Dev write: pins to `<tier> Dev` and `['dev']`. */
+export function toApigeeMcpProduct(consoleProduct, tier, env) {
+  const out = JSON.parse(JSON.stringify(consoleProduct || {}));
+  delete out.createdAt;
+  delete out.lastModifiedAt;
+  delete out.apigeeName;
+  delete out.env;
+  delete out.missing;
+  out.name = apigeeNameForMcpTier(tier, env);
+  if (Array.isArray(out.payloadOperationGroup?.operationConfigs)) {
+    out.payloadOperationGroup.operationConfigs = out.payloadOperationGroup.operationConfigs.filter(
+      (cfg) => Array.isArray(cfg?.operations) && cfg.operations.length > 0 && cfg.apiSource,
+    );
+  }
+  if (env === 'dev') {
+    out.environments = ['dev'];
+    out.approvalType = 'auto';
+    const baseDisplay = String(out.displayName || tier).replace(/\s*\(Dev\)$/, '');
+    out.displayName = `${baseDisplay}${MCP_DEV_DISPLAY_SUFFIX}`;
+    assertWritableMcpDev(out);
   }
   return out;
 }
@@ -193,5 +250,117 @@ export async function handleConsoleProductsReset(req, res, { parsedUrl, getToken
     message: allOk ? 'Dev products now match prod' : 'Failed to reset one or more dev products',
     results,
     defaults: defaultProducts,
+  });
+}
+
+function parseMcpTierQuery(parsedUrl) {
+  const raw = parsedUrl.searchParams.get('names');
+  if (!raw) return [...CONSOLE_MCP_TIERS];
+  return [...new Set(raw.split(',').map((s) => s.trim()).filter(Boolean))];
+}
+
+/**
+ * GET  /api/mcp-products?env=dev|prod[&names=...]  -> MCP persona products for that view
+ * PUT  /api/mcp-products?env=dev                   -> save one MCP Dev clone; prod is refused
+ */
+export async function handleConsoleMcpProducts(req, res, { parsedUrl, getToken, defaultMcpProducts = {} }) {
+  const token = await getToken();
+  if (!token) return send(res, 500, { error: 'Could not obtain GCP access token' });
+
+  if (req.method === 'GET') {
+    const env = normalizeConsoleEnv(parsedUrl.searchParams.get('env'));
+    const tiers = parseMcpTierQuery(parsedUrl);
+    if (tiers.length === 0 || tiers.length > 10 || tiers.some((t) => !isValidConsoleMcpTier(t))) {
+      return send(res, 400, { error: 'Invalid MCP product names requested' });
+    }
+    const loaded = await Promise.all(
+      tiers.map(async (tier) => {
+        const live = await getProduct(token, apigeeNameForMcpTier(tier, env));
+        if (live && isMcpProduct(live)) return toConsoleMcpProduct(live, tier, env);
+        const base = env === 'dev'
+          ? (await getProduct(token, tier)) || defaultMcpProducts[tier]
+          : defaultMcpProducts[tier];
+        if (!base || !isMcpProduct(base)) return null;
+        const fallback = env === 'dev' ? buildMcpDevClone({ ...base, name: tier }) : JSON.parse(JSON.stringify(base));
+        return { ...toConsoleMcpProduct(fallback, tier, env), missing: true };
+      }),
+    );
+    const products = loaded.filter(Boolean);
+    return send(res, 200, { status: 'ok', env, products, defaults: defaultMcpProducts });
+  }
+
+  if (req.method === 'PUT') {
+    let payload;
+    try { payload = await readJson(req); } catch { return send(res, 400, { error: 'Invalid JSON body' }); }
+    const env = normalizeConsoleEnv(parsedUrl.searchParams.get('env') ?? payload.env);
+    const guard = consoleWriteGuard(env);
+    if (guard) return send(res, guard.status, guard.body);
+    const tier = String(payload.name || '').trim();
+    if (!isValidConsoleMcpTier(tier)) {
+      return send(res, 400, { error: `Invalid MCP product name "${tier}"` });
+    }
+    if (!isMcpProduct(payload.product)) {
+      return send(res, 400, { error: 'MCP product payload must contain payloadOperationGroup.operationConfigs' });
+    }
+    if (!CONSOLE_MCP_TIERS.includes(tier) && !defaultMcpProducts[tier]) {
+      const liveProd = await getProduct(token, tier);
+      if (!liveProd || !isMcpProduct(liveProd)) {
+        return send(res, 404, { error: `Live MCP product "${tier}" does not exist` });
+      }
+    }
+    const body = toApigeeMcpProduct(payload.product, tier, env);
+    const result = await upsertProduct(token, body);
+    return send(res, result.status, {
+      status: result.ok ? 'ok' : 'error',
+      product: result.ok ? toConsoleMcpProduct(result.data, tier, env) : result.data,
+      ...(result.ok ? {} : { error: result.data?.error?.message || `Apigee returned ${result.status}` }),
+    });
+  }
+
+  return send(res, 405, { error: 'Method Not Allowed' });
+}
+
+/**
+ * POST /api/mcp-products/reset?env=dev  body {name: tier|'all', names?: string[]}
+ * Dev reset = re-clone the current prod MCP product(s) into `<name> Dev`. Prod is refused.
+ */
+export async function handleConsoleMcpProductsReset(req, res, { parsedUrl, getToken, defaultMcpProducts = {} }) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'Method Not Allowed' });
+  let payload;
+  try { payload = await readJson(req); } catch { return send(res, 400, { error: 'Invalid JSON body' }); }
+  const env = normalizeConsoleEnv(parsedUrl.searchParams.get('env') ?? payload.env);
+  const guard = consoleWriteGuard(env);
+  if (guard) return send(res, guard.status, guard.body);
+
+  const requestedList = payload.name === 'all'
+    ? (Array.isArray(payload.names) && payload.names.length > 0
+      ? payload.names.map((s) => String(s || '').trim()).filter(Boolean)
+      : [...CONSOLE_MCP_TIERS])
+    : [String(payload.name || '').trim()];
+
+  if (requestedList.length === 0 || requestedList.length > 10 || requestedList.some((t) => !isValidConsoleMcpTier(t))) {
+    return send(res, 400, { error: 'Invalid MCP product name to reset' });
+  }
+
+  const token = await getToken();
+  if (!token) return send(res, 500, { error: 'Could not obtain GCP access token' });
+
+  const results = await Promise.all(
+    requestedList.map(async (tier) => {
+      const live = (await getProduct(token, tier)) || defaultMcpProducts[tier];
+      if (!live || !isMcpProduct(live)) {
+        return { name: tier, ok: false, data: { error: { message: `Live MCP product "${tier}" not found` } } };
+      }
+      const clone = buildMcpDevClone({ ...live, name: tier });
+      const r = await upsertProduct(token, clone);
+      return { name: tier, ok: r.ok, data: r.data };
+    }),
+  );
+  const allOk = results.every((r) => r.ok);
+  return send(res, allOk ? 200 : 500, {
+    status: allOk ? 'ok' : 'error',
+    message: allOk ? 'Dev MCP products now match prod' : 'Failed to reset one or more dev MCP products',
+    results,
+    defaults: defaultMcpProducts,
   });
 }

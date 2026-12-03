@@ -153,7 +153,7 @@ values are only a fallback.
 "llmOperationGroup": {
   "operationConfigs": [
     { "apiSource": "ai-gateway-v1",
-      "llmOperations": [ { "resource": "/models/gemini-3.6-flash:*", "methods": ["POST"], "model": "gemini-3.6-flash" } ],
+      "llmOperations": [ { "resource": "/models/gemini-4-hydrogen:*", "methods": ["POST"], "model": "gemini-4-hydrogen" } ],
       "llmTokenQuota": { "limit": "10000", "interval": "1", "timeUnit": "minute" } },
     { "apiSource": "ai-gateway-v1",
       "llmOperations": [ { "resource": "/auto", "methods": ["POST"], "model": "auto" } ],

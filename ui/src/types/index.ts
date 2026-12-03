@@ -157,7 +157,7 @@ export interface PolicySettings {
   simulateSpike: boolean;
 }
 
-export type AppTab = 'ai-gateway' | 'mcp-gateway' | 'kvm-pricing' | 'monetization' | 'analytics' | 'rate-cards' | 'agent-showcase';
+export type AppTab = 'ai-gateway' | 'mcp-gateway' | 'kvm-pricing' | 'monetization' | 'analytics' | 'rate-cards';
 
 export interface DeveloperWallet {
   currencyCode: string;
@@ -365,9 +365,26 @@ export interface OperationConfig {
   llmTokenQuota?: LlmTokenQuota;
 }
 
+export interface PayloadOperation {
+  operation: string;
+}
+
+export interface PayloadQuota {
+  limit: string;
+  interval: string;
+  timeUnit: string;
+}
+
+export interface PayloadOperationConfig {
+  apiSource: string;
+  operations: PayloadOperation[];
+  quota?: PayloadQuota;
+}
+
 export interface ApiProduct {
   name: string;
   displayName: string;
+  description?: string;
   /** Real Apigee resource name (e.g. "Engineering and IT Dev") when `name` is the logical tier. */
   apigeeName?: string;
   /** Which Admin Console view this came from. */
@@ -379,6 +396,9 @@ export interface ApiProduct {
   attributes?: ProductAttribute[];
   llmOperationGroup?: {
     operationConfigs?: OperationConfig[];
+  };
+  payloadOperationGroup?: {
+    operationConfigs?: PayloadOperationConfig[];
   };
   proxies?: string[];
   scopes?: string[];

@@ -105,7 +105,7 @@ test('roleInstruction scopes the agent prompt per persona', () => {
 
 test('each admin persona only sees the Admin Console tabs and sections it owns', () => {
   const { roleCanSeeTab: tab, roleCanSeeSection: sec } = clientRoles;
-  const tabs = ['products', 'wallets', 'rate-cards', 'rate-plans', 'policies'];
+  const tabs = ['products', 'mcp-products', 'wallets', 'rate-cards', 'rate-plans', 'policies'];
   const sections = ['models', 'routing', 'budget', 'custom'];
   const visible = (role) => ({
     tabs: tabs.filter((t) => tab(role, t)),
@@ -117,7 +117,7 @@ test('each admin persona only sees the Admin Console tabs and sections it owns',
     sections: ['budget'],
   });
   assert.deepEqual(visible('ai_coe'), {
-    tabs: ['products', 'policies'],
+    tabs: ['products', 'mcp-products', 'policies'],
     sections: ['models', 'routing'],
   });
   assert.equal(tab('finance', 'nope'), false);
@@ -126,7 +126,7 @@ test('each admin persona only sees the Admin Console tabs and sections it owns',
 
 test('MonetizationManager hides tabs, sections and reset by admin persona', () => {
   const src = read('src/components/MonetizationManager.tsx');
-  for (const t of ['products', 'wallets', 'rate-cards', 'rate-plans', 'policies']) {
+  for (const t of ['products', 'mcp-products', 'wallets', 'rate-cards', 'rate-plans', 'policies']) {
     assert.ok(src.includes(`roleCanSeeTab(adminRole, '${t}') && (`), t);
   }
   for (const c of ['models', 'routing', 'budget', 'custom']) {

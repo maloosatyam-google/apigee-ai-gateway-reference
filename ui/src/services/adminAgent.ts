@@ -71,11 +71,11 @@ export type AdminAgentEvent = ToolCallEvent | ChangeEvent | TestEvent | ToolTest
  */
 export type AssistantScope = 'admin' | 'user';
 
-/** One auto-applied write against a `(Dev)` product, with its undo handle. */
+/** One auto-applied write against a `(Dev)` product or dev proxy revision, with its undo handle. */
 export interface Change {
   changeId: string;
-  /** product (default): a (Dev) product · rate_card: the dev rate-card KVM · wallet: a prepaid top-up · mcp_product: a "… Dev" MCP tool set. */
-  kind?: 'product' | 'rate_card' | 'wallet' | 'mcp_product';
+  /** product (default): a (Dev) product · rate_card: the dev rate-card KVM · wallet: a prepaid top-up · mcp_product: a "… Dev" MCP tool set · proxy_policy: a dev proxy revision. */
+  kind?: 'product' | 'rate_card' | 'wallet' | 'mcp_product' | 'proxy_policy';
   productName: string;
   sourceProduct: string;
   /** `org` only for wallet top-ups: Apigee prepaid wallets are org-level, not per environment. */
@@ -83,11 +83,19 @@ export interface Change {
   summary: string;
   /** `label` is the human-readable form; `path` is the exact config location. */
   diff: { path: string; label?: string; before: string | null; after: string | null }[];
+  /** Unified line diff for proxy_policy edits. */
+  unifiedDiff?: string;
+  /** Bundle file path for proxy_policy edits (e.g. apiproxy/policies/SUP-UserPrompt.xml). */
+  filePath?: string;
+  /** Repo-relative path (e.g. apigee/proxies/ai-gateway-v1/apiproxy/policies/SUP-UserPrompt.xml) for raising a PR. */
+  repoPath?: string | null;
+  /** Complete updated file text so the admin can copy it into a PR in one click. */
+  afterContent?: string;
   appliedAt: string;
   // No 'promoted': the agent's writes stop at the dev sandbox. Production is
-  // changed by raising a PR against the product definitions in git.
+  // changed by raising a PR against the product/proxy definitions in git.
   status: 'applied' | 'reverted';
-  /** Skill sections consulted before a guardrail switch ("skill/file#heading"). */
+  /** Skill sections consulted before a guardrail or proxy policy change ("skill/file#heading"). */
   skillCitations?: string[];
 }
 
@@ -255,7 +263,7 @@ export function runDevTest(
 /**
  * The model the agent is configured to run on.
  *
- * Only a pre-flight default: the backend falls back to `gemini-3.6-flash`
+ * Only a pre-flight default: the backend falls back to `gemini-4-hydrogen`
  * if the Engineering & IT entitlement fails, and reports whatever actually served the
  * turn in `usage.model`. Prefer that over this constant once a turn has landed.
  */

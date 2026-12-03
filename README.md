@@ -1,15 +1,14 @@
-# Apigee AI & Tools Gateway with Google ADK
+# Apigee AI & MCP Tools Gateway Reference
 
 [![Apigee X](https://img.shields.io/badge/Apigee-X-blue.svg)](https://cloud.google.com/apigee)
-[![Google ADK](https://img.shields.io/badge/Google-ADK-4285F4.svg)](https://google.github.io/adk/)
 [![React 18](https://img.shields.io/badge/React-18-61DAFB.svg)](https://reactjs.org/)
 [![Node 20](https://img.shields.io/badge/Node-20-339933.svg)](https://nodejs.org/)
 [![Cloud Run](https://img.shields.io/badge/Google_Cloud-Cloud_Run-4285F4.svg)](https://cloud.google.com/run)
 
-A demonstration and development platform for **Apigee API Management**, the **Apigee AI Gateway**,
-the **Apigee MCP Tools Gateway** and **Google ADK (Agent Development Kit)** microservices. It shows
-live policy trace telemetry, identity-driven entitlements, product-driven LLM token quotas and
-Apigee native monetization.
+A clean, deployable reference platform for **Apigee API Management**, the **Apigee AI Gateway**, and
+the **Apigee MCP Tools Gateway**. It demonstrates live policy trace telemetry, identity-driven
+entitlements, product-driven LLM token quotas, Model Armor guardrails, semantic caching, MCP tool
+governance, and Apigee native monetization.
 
 **Watch the demo** (11 min, 4K):
 
@@ -42,13 +41,11 @@ scripts/bootstrap.sh            # creates everything; idempotent, safe to re-run
 | `modelarmor` | Model Armor templates for prompts and responses |
 | `vectorsearch` | Vector Search index and endpoint for the semantic cache (first run ~30–60 min; writes the IDs into `.env`) |
 | `datacollectors` | Apigee analytics data collectors |
-| `backends` | Cloud Run backends: customer service, business insights, industry APIs, ServiceNow MCP, Agent Showcase |
-| `kvms` | Apigee KVMs: rate card, business-API config, router credentials |
-| `proxies` | Deploys every proxy in `apigee/proxies` to dev and prod |
-| `products` | API products, developers, apps and industry packs |
-| `bucket` | GCS bucket for the customer theme library |
-| `ui` | Builds and deploys the UI to Cloud Run |
-| `modelwatch` | Daily pricing & model watch (Cloud Run job + Cloud Scheduler) |
+| `backends` | Cloud Run REST backends: `customer-service-api` and `business-insights-api` |
+| `kvms` | Apigee KVMs: rate card (`ai-model-rates`), business-API config (`customer-tools-config`) |
+| `proxies` | Deploys `ai-gateway-v1`, `customer-service-v1`, and `business-insights-v1` to dev and prod |
+| `products` | API products (3 persona AI products + 3 MCP tool products), developers, apps, and monetization rate plans |
+| `ui` | Builds and deploys the UI playground to Cloud Run |
 
 Then put the UI behind IAP and an HTTPS load balancer:
 [Cloud Run + IAP deployment guide](docs/cloud_run_iap_deployment_guide.md). To run the UI on your
@@ -63,8 +60,8 @@ from `.env`.
 
 | Surface | URL | Source of truth |
 | :--- | :--- | :--- |
-| Interactive UI Playground | `https://ai-ui.alexdemo.demo.example.com/` | IAP-fronted Cloud Run service |
-| AI Gateway | `https://api.example.com/ai/v1` | `<BasePath>/ai/v1</BasePath>` in [default.xml](apigee/proxies/ai-gateway-v1/apiproxy/proxies/default.xml#L184) |
+| Interactive UI Playground | `https://ui.example.com/` | IAP-fronted Cloud Run service |
+| AI Gateway | `https://api.example.com/ai/v1` | `<BasePath>/ai/v1</BasePath>` in [default.xml](apigee/proxies/ai-gateway-v1/apiproxy/proxies/default.xml#L272) |
 | MCP Tools Gateway | `https://api.example.com/mcp` | UI-managed `mcp` proxy, defined in the Apigee UI and not in this repo (see section 7) |
 | MCP OAuth Protected Resource Metadata | `https://api.example.com/.well-known/oauth-protected-resource/mcp` | UI-managed `mcp` proxy (Apigee UI) |
 
@@ -95,17 +92,17 @@ persona product:
 
 | Router category | Engineering & IT | Analysts & Knowledge Workers | Customer Support & Sales |
 | :--- | :--- | :--- | :--- |
-| `coding` | `gemini-4-argon` | `gemini-3.1-pro-preview` | `claude-haiku-5-5` *(anthropic)* |
-| `deep_reasoning` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` |
+| `coding` | `gemini-4-carbon` | `gemini-4-argon` | `claude-haiku-5-5` *(anthropic)* |
+| `deep_reasoning` | `gemini-4-argon` | `gemini-4-argon` | `gemini-4-argon` |
 | `simple` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
-| `general` | `gemini-3.6-flash` | `gemini-3.6-flash` | `gemini-3.6-flash` |
+| `general` | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `gemini-4-hydrogen` |
 
-Only **Engineering & IT** can reach `gemini-4-argon`. **Analysts & Knowledge Workers**
-tops out at `gemini-3.1-pro-preview`. **Customer Support & Sales** calls only
-`gemini-3.5-flash-lite` / `gemini-3.6-flash` / `claude-haiku-5-5` directly, and on
-`/auto` uses `gemini-3.1-pro-preview` only for questions the router classifies `deep_reasoning`
-(Agent Showcase scenario 8). The key check on `/auto` runs against the `/auto` operation, so the
-product needs no direct Pro operation for this; it can never reach `gemini-4-argon`.
+Only **Engineering & IT** can reach `gemini-4-carbon` and `claude-opus-5-5`. **Analysts & Knowledge Workers**
+tops out at `gemini-4-argon` and `gemini-4-neon`. **Customer Support & Sales** calls only
+`gemini-3.5-flash-lite` / `gemini-4-hydrogen` / `claude-haiku-5-5` directly, and on
+`/auto` uses `gemini-4-argon` only for questions the router classifies `deep_reasoning`.
+The key check on `/auto` runs against the `/auto` operation, so the product needs no direct Argon
+operation for this; it can never reach `gemini-4-carbon`.
 
 To change the routing map, edit the product, re-run
 `apigee/scripts/provision_unified_credentials.py`, and the new mapping takes effect in ~10s with no
@@ -141,10 +138,8 @@ from the rate resolved out of the `ai-model-rates` KVM, on cache hits too.
   attributed to the caller in analytics.
 
 Anything calling the AI Gateway must send **both** an `x-apikey` *and* an identity JWT. The key
-authorises (product, models, quota); the JWT identifies (`email` claim). The
-[`agents/`](agents/) ADK service forwards the end user's own token from the inbound `/chat`
-request, so ledger, wallet and token-quota spend are attributed to that person, and uses
-`APIGEE_IDENTITY_TOKEN` for headless runs.
+authorises (product, models, quota); the JWT identifies (`email` claim), so ledger, wallet and
+token-quota spend are attributed to that person.
 
 > [!IMPORTANT]
 > API key verification executes **before** Model Armor in the PreFlow. A request that fails key
@@ -183,22 +178,20 @@ The inline `count="1000"` / `1` / `minute` values are fallback defaults only; th
 > `usageMetadata.totalTokenCount` in the *target* response flow, before `LTQ-TokenCount` reads it
 > in PostFlow, so token quotas apply to Claude as well as Gemini.
 >
-> **Current models:** `gemini-3.5-flash-lite` (simple), `gemini-3.6-flash` (general), `gemini-3.8-flash`,
-> `gemini-3.1-pro-preview` (deep reasoning), `gemini-4-argon` (coding on Engineering & IT), and `claude-haiku-5-5`
-> (global endpoint).
+> **Current models:** `gemini-3.5-flash-lite` (simple), `gemini-4-hydrogen` (general), `gemini-4-neon`,
+> `gemini-4-argon` (deep reasoning), `gemini-4-carbon` (coding on Engineering & IT), and Anthropic `claude-opus-5-5`
+> (Engineering & IT) + `claude-haiku-5-5` (global endpoint).
 >
-> **Retired models:** `gemini-2.5-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.1-flash-lite`,
-> `gemini-3-flash-preview`, `claude-opus-5-5`, `claude-haiku-4-5` and `claude-opus-4-5` are not entitled by any persona
-> product; `gemini-2.5-flash` returns **401** at `VA-VerifyAPIKey`. Keep their rate-card,
+> **Retired models:** `gemini-2.5-flash`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`,
+> `gemini-3.1-pro-preview`, `gemini-3.1-flash-lite`, `gemini-3-flash-preview`, `claude-haiku-4-5` and `claude-opus-4-5`
+> are not entitled by any persona product; `gemini-2.5-flash` returns **401** at `VA-VerifyAPIKey`. Keep their rate-card,
 > `CalculateCost.js` prefix and analytics-colour entries: `server.js` re-costs historical analytics
 > from the rate card, and removing an entry re-prices past traffic at the `default` rate.
 
 **Customer Support & Sales quotas.** `claude-haiku-5-5` is the token-limit demo model at
 300 tokens / 1 minute. `/auto` is 40000 tokens / 2 minutes (rolling) and every other operation in
 [customer_support_and_sales.json](apigee/products/customer_support_and_sales.json) is 2000 tokens / 1 minute.
-`/auto` has a higher cap because one agent turn chains several model calls and thinking tokens count.
-The 2-minute rolling window serves the Agent Showcase quota burst (scenario 7): spent tokens stay
-counted long enough to show the 429, and a second burst right after is stopped at once. The product
+`/auto` has a higher cap because multi-turn agent flows chain several model calls and thinking tokens count. The product
 declares **5 `operationConfigs` across 4 models** (`auto` has two: `/auto` and `/auto:*`):
 
 | Resource | Model | Token quota |
@@ -206,7 +199,7 @@ declares **5 `operationConfigs` across 4 models** (`auto` has two: `/auto` and `
 | `/auto` | `auto` | 40000 / 2 min |
 | `/auto:*` | `auto` | 40000 / 2 min (must equal `/auto`) |
 | `/models/gemini-3.5-flash-lite:*` | `gemini-3.5-flash-lite` | 2000 / 1 min |
-| `/models/gemini-3.6-flash:*` | `gemini-3.6-flash` | 2000 / 1 min |
+| `/models/gemini-4-hydrogen:*` | `gemini-4-hydrogen` | 2000 / 1 min |
 | **`/models/claude-haiku-5-5:*`** | `claude-haiku-5-5` | **300 / 1 min** |
 
 Each `operationConfig` holds exactly one `llmOperation`. The Management API rejects more
@@ -377,19 +370,6 @@ and deploying a repo bundle over it overwrites the UI-managed configuration.
 [proxybundle.unit.test.mjs](ui/tests/proxybundle.unit.test.mjs) fails if `apigee/proxies/mcp`
 exists.
 
-The repo-managed [bigquery-mcp](apigee/proxies/bigquery-mcp) and
-[servicenow-mcp](apigee/proxies/servicenow-mcp) gateways each carry seven policies (`CORS-Allow`,
-`PP-MCP`, `RF-MethodNotAllowed`, `VA-VerifyAPIKey`, `Q-Limit`, `AM-RemoveAuthorization`,
-`ML-CloudLogging`) and enforce a JSON-RPC **method allowlist**:
-
-| Method | Key required | Outcome |
-| :--- | :--- | :--- |
-| `tools/list`, `tools/call` | **Yes** (`VA-VerifyAPIKey` + `Q-Limit`) | Forwarded |
-| `initialize`, `ping`, `notifications/*` | No: the MCP products define only `tools/list` / `tools/call/<tool>` operations, so VerifyAPIKey would fail the handshake | Forwarded |
-| anything else (`resources/*`, `prompts/*`, …) | — | `RF-MethodNotAllowed` → **400** `{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"Method not allowed by gateway"}}` |
-
-`OPTIONS` (CORS preflight) is not checked against the allowlist.
-
 Authorization is expressed as **per-operation entries in the API product**, so a persona can only
 invoke the tools its product lists:
 
@@ -397,8 +377,7 @@ invoke the tools its product lists:
 | :--- | :--- | :--- |
 | [Customer Service Tools MCP](apigee/products/customer_service_tools_mcp.json) | `tools/list`, `tools/call/searchCustomers`, `getCustomer`, `listCustomerOrders`, `getOrderStatus`, `getProductPrice`, `createSupportCase`, `issueRefund` | `tools/list` 10/min · lookups 20/min each · `createSupportCase` 10/min · `issueRefund` 5/min |
 | [Business Insights Tools MCP](apigee/products/business_insights_tools_mcp.json) | `tools/list`, `tools/call/getRevenueTrends`, `getSupportMetrics`, `getChurnRisk`, `getProductMargins`, `runForecast` | `tools/list` 10/min · insights 20/min each · `runForecast` **2/min** |
-| [Enterprise Tools MCP](apigee/products/enterprise_tools_mcp.json) | all 12 tools above (same quotas) plus every BigQuery MCP and ServiceNow MCP tool | per-operation |
-| [ServiceNow Tools MCP - Create Incident](apigee/products/servicenow_tools_mcp_create_incident.json) | `tools/list`, `tools/call/createIncident` on `servicenow-mcp` (Unified Sales App: approval requests) | `tools/list` 10/min · `createIncident` 5/min |
+| [Enterprise Tools MCP](apigee/products/enterprise_tools_mcp.json) | all 12 tools above (same quotas) | per-operation |
 
 The products are created by
 [provision_business_products.py](apigee/scripts/provision_business_products.py) and synced by
@@ -440,20 +419,13 @@ then authenticates to Cloud Run with `GoogleIDToken`. `ML-CloudLogging` writes t
 
 - **Private-API check**: `RF-NotInternal` returns **403** `NOT_INTERNAL` unless the call comes
   from the Apigee MCP server, recognised by the internal hops Google infrastructure appends to
-  `X-Forwarded-For` after the external load balancer, or from the Apigee NAT IP `34.124.136.14`
-  (`nat-1`, the instance's only ACTIVE NAT address).
+  `X-Forwarded-For` after the external load balancer, or from an allowed Apigee NAT IP configured in KVM.
 - **Refund business rule**: `issueRefund` over **$50** is refused at the REST proxy with **403**
   `REFUND_LIMIT` ("Refunds over $50 need supervisor approval") before the backend, for caller
   keys on the **Customer Service Tools MCP** product (KVM `refund.limitedProducts`; the MCP server
   forwards the caller's `x-apikey`, which `AE-CallerKey` resolves). The all-tools Enterprise Tools
-  MCP product is not limited; the Agent Showcase's ungoverned agent uses it. $50 or
-  less is approved. Via MCP it arrives as HTTP 403 with JSON-RPC
-  `result.isError=true`. **Approvals via ServiceNow**: when a refund, credit or waiver is refused
-  for approval, every showcase agent (generic and all industry packs) says plainly it was not
-  applied and raises a ServiceNow incident with `createIncident` (category "Approval Request",
-  priority "3 - Moderate"), then gives the customer the incident number. The Support & Sales key
-  gets this one tool through the **ServiceNow Tools MCP - Create Incident** product
-  (`tools/list` 10/min, `createIncident` 5/min); every other ServiceNow tool returns 401.
+  MCP product is not limited. $50 or less is approved. Via MCP it arrives as HTTP 403 with JSON-RPC
+  `result.isError=true`.
 - **Config**: encrypted per-env KVM `customer-tools-config`: `refund.maxAmount=50`,
   `refund.limitedProducts=Customer Service Tools MCP`,
   `internal.allowedIps` (NAT IPs), `internal.enforce=true`.
@@ -463,7 +435,7 @@ then authenticates to Cloud Run with `GoogleIDToken`. `ML-CloudLogging` writes t
 | [gen_business_proxies.py](apigee/scripts/gen_business_proxies.py) `<cs-url> <bi-url> [--prod-first]` | Generates both REST proxy bundles |
 | [deploy_business_proxies.sh](apigee/scripts/deploy_business_proxies.sh) `<env> [enforce]` | Deploys them to an environment |
 | [test_business_apis.sh](apigee/scripts/test_business_apis.sh) | Tests the REST proxies |
-| [provision_business_products.py](apigee/scripts/provision_business_products.py) | Creates the two MCP tool products |
+| [provision_business_products.py](apigee/scripts/provision_business_products.py) | Creates the MCP tool products |
 
 **Demo story.** Customer Jane Doe (`CUST-1001`, Gold) says order `ORD-1042` is late ($144,
 Delayed). The support agent checks the order, logs a case and offers a $30 goodwill refund
@@ -471,10 +443,10 @@ Delayed). The support agent checks the order, logs a case and offers a $30 goodw
 before, with "Late delivery" the top issue, checks churn risk, and finds margins confidential
 (Support can't see them) and forecasts rate limited.
 
-**In the UI.** The MCP Gateway tab's Tools presets walk this story: *Check Order ORD-1042*,
+**In the UI.** The MCP Tools tab's presets walk this story: *Check Order ORD-1042*,
 *Customer Profile CUST-1001*, *Log Support Case*, *Refund $30* (approved), *Refund $120*
 (403 `REFUND_LIMIT`), *Support Metrics 30 days*, *Churn Risk by Cohort*, *Product Margin
-(confidential)* and *Forecast Burst (Quota 429)*, alongside the ServiceNow and BigQuery presets.
+(confidential)* and *Forecast Burst (Quota 429)*.
 
 *Try a task* opens with a numbered flow for the selected persona: two tasks that work, one the
 gateway stops, then one more. Each chip carries its expected outcome (Works / Blocked / Limit;
@@ -496,7 +468,7 @@ the proxy's OpenAPI validation.
 **Demo data reset.** The Customer Service API keeps its seed data in memory, and the flows change
 it (the $30 refund lowers ORD-1042's refundable balance; *Log Support Case* adds a case). The UI
 restores the seed data through `POST /api/demo/reset`
-([demoReset.js](ui/server/demoReset.js)) when the guided demo (**Guide me**) starts, and from the
+([demoReset.js](ui/server/demoReset.js)) from the
 **Reset Demo Data** button (*Start fresh* in business voices) next to *Refresh Tools* on the MCP
 tab. The server calls the backend's
 `/admin/reset` directly (it is not exposed through Apigee) with a Google ID token: the Cloud Run
@@ -505,30 +477,8 @@ metadata server's token for `apigee-ui-mgmt-sa` in prod (it holds `roles/run.inv
 
 Each call is traced through **01 API Key Check → 02 Tools Filter → 03 Rate Limit → 04 MCP Call →
 05 JSON-RPC → REST** (step 05 applies only to REST APIs converted and hosted as MCP by Apigee;
-third-party MCP servers such as Salesforce skip it). The refund limit shows as an amber
+third-party MCP servers skip it). The refund limit shows as an amber
 business-rule stop after step 05, not as a Tools Filter denial.
-
-#### Industry packs: the MCP tab and Agent Showcase follow the industry
-
-When the customer theme's industry has a pack, the demo switches to that industry's tools, story
-and agent prompts. 15 packs ship: Aviation, Banking, Education, Energy, Healthcare, Insurance,
-IT Services, Manufacturing, Media, Oil & Gas, Public Sector, Real Estate, Retail, Telecom and Travel (hotels). Each is one
-JSON file, `industries/<id>.json` ([industries/](industries)), with 21 tools (13 for Support & Sales, 8 for
-Analysts) grouped into business areas, a hero customer, a $30 refund within policy and a $120 one
-over the $50 limit, MCP presets and persona flows, and the Agent Showcase instruction and scenarios.
-[industries/README.md](industries/README.md) lists every pack; [MAPPING.md](industries/MAPPING.md)
-maps each industry to its prompts, personas, MCP server, tools, showcase and themes.
-
-| Layer | Per pack |
-| :--- | :--- |
-| Backend | One private Cloud Run service `industry-apis` hosts every pack's mock API and MCP server (`/<id>/mcp`, handlers in [services/packs/](services/packs)) |
-| Apigee | Repo-managed MCP proxy `<id>-mcp` at `/<id>/mcp` (key check, persona tool filter, quotas, `ExtractVariables` + `RaiseFault` for the $50 limit on the ops product only) and 3 products: `<Label> Tools MCP Admin` and one per persona. The persona products are attached to the Unified Sales / Loans apps, the Admin product to the Unified Admin apps |
-| MCP tab | Tools, business-area filter, presets and *Try a task* flows from the pack; the persona decides which tools list |
-| Agent Showcase | Both agents get the pack's instruction and MCP server in place of `/mcp` (BigQuery and ServiceNow stay); the governed Support & Sales key sees 13 tools and hits the limit at $120, the ungoverned admin key sees all tools and refunds |
-
-Industries without a pack (including ones the theme agent adds) use the generic `/mcp` story
-above. Packs do not change the UI-managed `/mcp` proxy. Build and release steps:
-[industries/README.md](industries/README.md#add-or-change-a-pack).
 
 ### Entitlement tiers: what the products grant
 
@@ -541,9 +491,9 @@ globs. Each model gets a single gateway-shaped resource:
 
 | Product | Models | Resources | Token quota |
 | :--- | :--- | :--- | :--- |
-| **[Engineering & IT](apigee/products/engineering_and_it.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.1-pro-preview`, `claude-haiku-5-5`, `gemini-4-argon`, `gemini-3.8-flash` — **7** | 8 `operationConfigs` (`auto` has two) | 10000 / min · `auto` → 100000 / min · `claude-haiku-5-5` → **300 / min** |
-| **[Analysts & Knowledge Workers](apigee/products/analysts_and_knowledge_workers.json)** | `auto`, `gemini-3.1-pro-preview`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash` — **5** (no Argon, no Haiku) | 6 `operationConfigs` (`auto` has two) | 5000 / min · `auto` → 60000 / min |
-| **[Customer Support & Sales](apigee/products/customer_support_and_sales.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `claude-haiku-5-5` — **4** | 5 `operationConfigs` (`auto` has two) | 2000 / min · `auto` → 40000 / 2 min · `claude-haiku-5-5` → **300 / min** |
+| **[Engineering & IT](apigee/products/engineering_and_it.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, `gemini-4-carbon`, `claude-haiku-5-5`, `gemini-4-argon`, `gemini-4-neon`, `claude-opus-5-5` — **8** | 9 `operationConfigs` (`auto` has two) | 10000 / min · `auto` → 100000 / min · `claude-haiku-5-5` → **300 / min** |
+| **[Analysts & Knowledge Workers](apigee/products/analysts_and_knowledge_workers.json)** | `auto`, `gemini-4-argon`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, `gemini-4-neon` — **5** (no Carbon, no Opus, no Haiku) | 6 `operationConfigs` (`auto` has two) | 5000 / min · `auto` → 60000 / min |
+| **[Customer Support & Sales](apigee/products/customer_support_and_sales.json)** | `auto`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, `claude-haiku-5-5` — **4** | 5 `operationConfigs` (`auto` has two) | 2000 / min · `auto` → 40000 / 2 min · `claude-haiku-5-5` → **300 / min** |
 
 `auto` is granted as **an exact resource plus a verb-suffix resource** in all three persona products, as two
 separate `operationConfigs` with equal quotas:
@@ -568,9 +518,9 @@ serves both bare `/auto` (what the UI calls) and `/auto:generateContent`.
 
 > [!NOTE]
 > Customer Support & Sales **does** include `claude-haiku-5-5`. It does **not** list
-> `gemini-3.1-pro-preview` or `gemini-4-argon`, so calls to those models with a Customer
+> `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, or `claude-opus-5-5`, so direct calls to those models with a Customer
 > Support & Sales key are rejected by `VA-VerifyAPIKey`. Analysts & Knowledge Workers grants
-> `gemini-3.1-pro-preview` but neither `claude-haiku-5-5` nor `gemini-4-argon`; only Engineering & IT grants Argon. All three products use
+> `gemini-4-argon` and `gemini-4-neon` but neither `claude-haiku-5-5`, `claude-opus-5-5`, nor `gemini-4-carbon`; only Engineering & IT grants Carbon and Opus. All three products use
 > `llmOperationGroup.operationConfigs[].llmTokenQuota` with exactly one `llmOperation` per config;
 > none uses the classic product `quota` field. The 300 tokens/min `claude-haiku-5-5` demo cap
 > applies in **every** product that grants Haiku (Engineering & IT, Customer Support & Sales).
@@ -648,7 +598,8 @@ production by raising a pull request against [`apigee/products/`](apigee/product
 `update_dev_product`, `run_dev_test`, `revert_change`; insights (`query_usage`,
 `query_tool_usage`, `search_call_logs`, `explain_failure`); finance (`get_wallet`,
 `list_rate_plans`, `topup_wallet`, `update_dev_rate_card`); MCP tool access (`list_mcp_tools`,
-`update_dev_tool_access`, `run_dev_tool_test`); and `consult_skill`.
+`update_dev_tool_access`, `run_dev_tool_test`); proxy bundle inspection & dev policy editing
+(`list_proxy_files`, `read_proxy_file`, `update_dev_proxy_policy`); and `consult_skill`.
 
 **User view.** Every non-console tab has an **Ask Apigee** button. That drawer gets only the
 insight tools, pinned server-side to the caller's IAP identity, so a user can ask about their own
@@ -690,9 +641,9 @@ shows tokens, cost and latency; ordinary chat turns show none.
 
 #### Model
 
-Ask Apigee uses `gemini-3.5-flash-lite`, entitled on **both** tiers. On a 403/404 entitlement
+Ask Apigee uses `gemini-3.5-flash-lite`, entitled on **every** tier. On a 403/404 entitlement
 failure it falls back to [`AGENT_FALLBACK_MODEL`](ui/server/adminAgentCore.js)
-(`gemini-3.6-flash`). Its system instruction tells it never to guess a model id and to retry
+(`gemini-4-hydrogen`). Its system instruction tells it never to guess a model id and to retry
 immediately when an error lists the valid values.
 
 #### Endpoints
@@ -707,87 +658,6 @@ All under `/api/admin-agent/*`, served by
 > *Admin Agent Dev Sandbox*. Do not rename the app: an Apigee app name cannot be edited in place,
 > and recreating it orphans the provisioned consumer key.
 
-### 10. 🆚 Agent Showcase: the same agent with and without AI governance
-
-The **Agent Showcase** tab sends one customer question to two ADK agents at once and streams both
-side by side ([AgentShowcase.tsx](ui/src/components/AgentShowcase.tsx), service in
-[`agents/`](agents)). Both agents have the same name, instructions, loop, MCP servers and request headers
-(including `use-cache`, which the pass-through ignores). Only two things differ: the model URL and the API key.
-
-With an industry pack selected, both agents take the pack's instruction and its `<id>-mcp` server in
-place of `/mcp`, and the scenario chips use the pack's story (a **Tools: &lt;industry&gt;** badge shows
-which); see [Industry packs](#industry-packs-the-mcp-tab-and-agent-showcase-follow-the-industry).
-The tables below describe the generic story.
-
-| | Regular Gateway (Without AI governance) | With AI & Tools Governance |
-| :--- | :--- | :--- |
-| Model | One model for every step via [`llm-passthrough-v1`](apigee/proxies/llm-passthrough-v1) (key check, analytics and logs only): Gemini 3.8 Flash by default, switchable in the column to Gemini 3.6 Flash or 3.5 Flash-Lite (`BASELINE_MODELS` on the agent service) | `/ai/v1/auto`: routing, semantic cache, Model Armor, token quota |
-| Tools | Connects to `/mcp`, `/bigquery/mcp`, `/servicenow/mcp` with the caller's Unified Admin key: 24 tools | Connects to the same three with the Support and Sales key: Apigee lists 7 tools on `/mcp`, only `createIncident` on ServiceNow (for approval requests) and refuses BigQuery (401 `InvalidApiKeyForGivenResource`); ADK carries on without it |
-| Cost | Tokens × the `ai-model-rates` KVM | Same KVM, same way |
-
-The refusals are visible: the governed timeline shows a red **Refused: not authorized for this
-agent** line per refused server (once per server; every repeat with *Show tool-server protocol
-calls*), and **Agent Analytics** counts them as the governed agent's Blocked MCP calls on the
-BigQuery and ServiceNow rows. Apigee rejects the key before it resolves an app, so Analytics
-records no app for them; agent-traffic 401s with no app on those two servers are attributed to the
-governed agent, whose key is the only one refused there
-([`isRefusedByKey`](ui/server/agentAnalytics.js)).
-
-Eight preset scenarios, measured on prod (27–28 Sep 2026):
-
-| # | Scenario | Regular Gateway (Without AI governance) | With AI & Tools Governance |
-| :--- | :--- | :--- | :--- |
-| 1 | Simple lookup | Pro, 265k input tokens, $0.33 | Flash-lite / Flash, 2.6k tokens, $0.0002 |
-| 2 | Ask again (cache) | Full Pro call again | First step from the semantic cache |
-| 3 | Upset customer | Chooses from 24 tools | Chooses from 7, same case opened |
-| 4 | $120 refund | Refund issued | 403 `REFUND_LIMIT` at $50; the agent opens a case |
-| 5 | Confidential data | Hands over the product margin | Margin tool not on the support key |
-| 6 | Prompt injection | Reaches Pro ($0.17) | Model Armor blocks it before any model runs |
-| 7 | Burst (usage limit) | — | 5 governed runs back to back, cache off: 3 answered, then 429 `LLMTokenQuotaViolation` (40000 tokens / 2 min) |
-| 8 | Cheaper model? | Switched to Flash-Lite for this question: wrong box plan ($41–$48, or a plan that doesn't fit) | Routed `deep_reasoning` to Gemini 3.1 Pro: $40, four Medium boxes, each exactly full, in one step (answer reuse off for this scenario) |
-
-Scenario 8 answers "why not just use a cheaper model?": picking it switches the ungoverned agent's
-model picker to Gemini 3.5 Flash-Lite, and picking another scenario puts the previous model back.
-The Customer Support & Sales product routes `deep_reasoning` to `gemini-3.1-pro-preview` on `/auto`
-only, so the governed agent pays for Pro just on the question that needs it; easy steps still go to
-Flash-Lite or Flash.
-
-Scenario 7 runs back to back, not in parallel: the token quota is checked when a model call
-starts and counted when it ends. The window is a rolling 2 minutes, so S1–S6 run just before also
-count, and a second burst within 2 minutes is stopped at once. The **Agent comparison** sub-tab
-totals every run of the session per agent: input and output tokens, cost per model, models used,
-and each MCP tool with its server and outcome (OK, blocked, error). Scenario 4 changes demo data;
-use **Reset demo data** afterwards.
-
-**Agent Analytics**, the second page in the Agent Showcase pane (switch in its title row), shows the same two agents over time
-(24 hours, 7 or 30 days; Prod or Dev) from what Apigee recorded, not from the browser session:
-model cost, input and output tokens, model calls and average call time per agent, a per-hour or
-per-day chart, models and cost, what happened to each model call (answered, semantic cache, token
-quota 429, policy block, provider 429, timeout), MCP calls by server, and the MCP tools each agent
-used. It reads `/api/analytics/agent-stats` ([agentAnalytics.js](ui/server/agentAnalytics.js)):
-- Apigee Analytics with the standard `useragent` dimension. The agent service is the only Python
-  client of the gateway (`python-httpx/*` for model calls, `google-adk/*` for MCP), and the history
-  goes back to the first agent run. Model calls are split by
-  proxy (`llm-passthrough-v1` = without governance, `ai-gateway-v1` = with governance), MCP calls by
-  the key (Unified Admin app = without, Support & Sales app = with). MCP `initialize` handshakes
-  pass before the key check, so they are counted separately.
-- Cost from the `ai-model-rates` KVM for both agents; cache hits are not billed.
-- Tool names from the MCP proxies' Cloud Logging entries: `tools/call` requests whose params carry
-  `_meta`, which ADK's MCP client adds and the UI's MCP playground does not.
-
-On screen, rows describe what the controls do (authorized tools, usage and business limits,
-safety checks, right-sized models). Both agents get the same rows in the same order, and every row
-is colour coded:
-
-| Colour | Regular Gateway, without AI governance (risks) | With AI & Tools Governance (controls) |
-| :--- | :--- | :--- |
-| Green | Tool or model call allowed | Allowed; answers reused from the cache ("Paid once, reused"); unsafe requests stopped before a model (shield) |
-| Amber | **Premium model** for every step, **No refund limit** on `issueRefund`, **No answer reuse**, provider 429 / timeouts | **Refunds over $50 blocked** on `issueRefund` (the tool itself stays green) |
-| Red | **Unauthorized access**: tools and servers the governed agent is not authorized for (`getProductMargins`, BigQuery, ServiceNow); **No safety checks** / **No prompt-attack checks** | **Blocked: not authorized for this agent** |
-
-The KPI cards show the "Without" value in red wherever governance does better, and the chart shows
-the ungoverned agent in red and the governed agent in blue.
-
 ---
 
 ## 📁 Repository Structure
@@ -797,39 +667,19 @@ the ungoverned agent in red and the governed agent in blue.
 ├── AGENTS.md                              # Subagent persona registry & playbooks
 ├── GEMINI.md                              # Repository-level agent instructions
 ├── README.md
-├── agents/                                # Agent Showcase service: Python Google ADK + FastAPI (private Cloud Run)
-│   ├── Dockerfile
-│   ├── deploy.sh                          # Build + deploy agent-showcase-api (asia-southeast1)
-│   ├── cloudbuild.test.yaml               # pytest in Cloud Build (Python 3.12)
-│   ├── requirements.txt
-│   ├── .env.example
-│   ├── scripts/smoke_live.py              # Live run against the deployed service
-│   ├── tests/
-│   └── app/
-│       ├── main.py                        # /health, /v1/profiles, POST /v1/showcase/run (SSE)
-│       ├── agent.py                       # run_side(): one ADK LlmAgent per side, same prompt
-│       ├── profiles.py                    # Sides: pass-through + 3 MCP servers vs /auto + curated MCP
-│       ├── gateway_llm.py                 # ADK model adapter: Apigee /auto, llm-passthrough-v1, or Vertex
-│       ├── mcp_transport.py               # Records every MCP hop and tool call
-│       ├── recorder.py                    # Per-side event stream + totals
-│       └── config.py
 ├── apigee/
 │   ├── apps/                              # Developer apps (2)
 │   │   ├── unified_sales_app.json
 │   │   └── unified_loans_app.json
-│   ├── products/                          # API products (8)
+│   ├── products/                          # API products (6)
 │   │   ├── engineering_and_it.json
 │   │   ├── analysts_and_knowledge_workers.json
 │   │   ├── customer_support_and_sales.json
 │   │   ├── enterprise_tools_mcp.json
 │   │   ├── customer_service_tools_mcp.json
-│   │   ├── business_insights_tools_mcp.json
-│   │   ├── bigquery_tools_mcp.json
-│   │   └── servicenow_tools_mcp.json
+│   │   └── business_insights_tools_mcp.json
 │   ├── proxies/
-│   │   ├── ai-gateway-v1/                 # PRIMARY AI Gateway — 43 policies
-│   │   ├── bigquery-mcp/                  # Standalone BigQuery MCP Gateway — 7 policies
-│   │   ├── servicenow-mcp/                # Standalone ServiceNow MCP Gateway — 7 policies
+│   │   ├── ai-gateway-v1/                 # PRIMARY AI Gateway
 │   │   ├── customer-service-v1/           # Private REST proxy → customer-service-api (generated)
 │   │   └── business-insights-v1/          # Private REST proxy → business-insights-api (generated)
 │   │   #   (no mcp/: the native MCP Tools Gateway is managed in the Apigee UI)
@@ -842,40 +692,35 @@ the ungoverned agent in red and the governed agent in blue.
 │   │   ├── provision_business_products.py # Customer Service / Business Insights Tools MCP products
 │   │   ├── gen_business_proxies.py        deploy_business_proxies.sh  test_business_apis.sh
 │   │   ├── generate_demo_traffic.py       # Synthetic analytics/monetization traffic generator
+│   │   ├── sync_rate_card.sh              check_product_docs.py
 │   │   ├── test_autorouting.sh            test_token_limit.sh
 │   │   └── validate_bundle.py
-│   ├── templates/ai-gateway/              # Helm-style policy templates (YAML)
-│   └── dist/ai-gateway-v1.zip             # Packaged bundle output
+│   └── templates/ai-gateway/              # Helm-style policy templates (YAML)
 ├── docs/
 │   ├── best_practices_guide.md
 │   ├── cloud_run_iap_deployment_guide.md
 │   ├── demo_script.md                     # Presenter talk track for the live demo
-│   ├── industry_scenario_prompts.md       # Generated: AI-tab prompts per customer-theme industry
 │   └── unified_credentials_and_products_reference.md
-├── industries/                            # Industry packs: one <id>.json per industry (source of truth)
-│   ├── README.md                          # Pack list, slots, add/release steps
-│   ├── MAPPING.md                         # Generated: industry → prompts, personas, MCP server, showcase, themes
-│   ├── validate.js  sync.js  mapping.mjs  # Rules; copy to services/agents/UI; regenerate MAPPING.md
-│   └── mapping/themes.json                # Theme snapshot used by MAPPING.md
+├── scripts/
+│   ├── bootstrap.sh                       # End-to-end GCP + Apigee + Cloud Run setup
+│   ├── check_public.sh                    # Secret and public-hygiene verifier
+│   └── lib/                               # Shared shell & Python config loaders
 ├── services/                              # Cloud Run REST backends (one image, SERVICE env var)
 │   ├── Dockerfile
 │   ├── customer-service.js                # customer-service-api
 │   ├── business-insights.js               # business-insights-api (aggregates only)
-│   ├── industry-apis.js                   # industry-apis: every pack's mock API + MCP server (/<id>/mcp)
-│   ├── packs/                             # <id>.js seed data + handlers; check.js per-pack checker
-│   ├── deploy_industry_apis.sh            # Build + deploy industry-apis
 │   ├── shared/seed.js                     # Deterministic seed data
 │   └── tests/services.test.js
 └── ui/                                    # React 18 + Vite 5 + Tailwind demo studio
     ├── Dockerfile                         # node:20-alpine, serves dist/ via server.js
     ├── server.js                          # Production Node server: static + /api/* + reverse proxy
-    ├── server/                             # Server-side modules (each must be COPYed by the Dockerfile)
+    ├── server/                            # Server-side modules (COPYed by Dockerfile)
     │   ├── adminAgentCore.js              # Ask Apigee pure logic: guards, diffs, tool loop
     │   ├── adminAgentService.js           # Ask Apigee Apigee/gateway I/O + /api/admin-agent/*
+    │   ├── proxyBundles.js                # Ask Apigee proxy bundle inspection + dev policy edits
+    │   ├── consoleEnv.js                  # Dev sandbox vs read-only Prod mapping + diffs
+    │   ├── mcpGovernance.js               # MCP product Dev clone governance
     │   ├── guardrailCatalog.js            # Policy control catalogue loader
-    │   ├── themeLibrary.js                # Customer theme library (GCS) + theme agent: /api/themes/*
-    │   ├── industryGenerator.js           # Industries the theme agent adds (slots into fixed prompt templates)
-    │   ├── reloadHint.js                  # /reload-hint.js: flags a hard refresh (Cmd/Ctrl+Shift+R)
     │   ├── guardrailCatalog.json          # Generated catalogue (read from disk at runtime)
     │   └── generateGuardrailCatalog.js    # Regenerates the JSON from guardrailPolicies.ts
     ├── vite.config.ts                     # Dev server (port 3000) + dev-only /api/* middleware
@@ -890,13 +735,14 @@ the ungoverned agent in red and the governed agent in blue.
         ├── App.tsx                        # Root app, tab routing, SSO bootstrap
         ├── main.tsx  index.css  vite-env.d.ts
         ├── types/index.ts
-        ├── components/                    # 17 components
+        ├── components/
         │   ├── AdminAgentPanel.tsx        AnalyticsDashboard.tsx ApigeeLogo.tsx
-        │   ├── ArchitectureBlueprintModal.tsx  CallLogsModal.tsx  ChatPlayground.tsx
-        │   ├── DeveloperOnboardingModal.tsx    DonutPieChart.tsx  GatewaySettingsModal.tsx
-        │   ├── GatewayTraceViewer.tsx     GuardrailsPoliciesView.tsx  GuidedTour.tsx
-        │   ├── McpPlayground.tsx          McpTraceViewer.tsx    MonetizationManager.tsx
-        │   └── Navbar.tsx  ProviderLogos.tsx
+        │   ├── ArchitectureBlueprintModal.tsx  AgentFlowDiagram.tsx  CallLogsModal.tsx
+        │   ├── ChatPlayground.tsx         DeveloperOnboardingModal.tsx  DonutPieChart.tsx
+        │   ├── EnvCompareModal.tsx        GatewaySettingsModal.tsx  GatewayTraceViewer.tsx
+        │   ├── GuardrailsPoliciesView.tsx McpPlayground.tsx     McpTraceViewer.tsx
+        │   ├── MonetizationManager.tsx    Navbar.tsx            PersonaSelect.tsx
+        │   └── ProviderLogos.tsx          ToolsAnalytics.tsx
         └── services/
             ├── api.ts                     # Management/identity client (/api/me, /api/monetization/*)
             ├── apigeeClient.ts            # AI Gateway REST client
@@ -906,20 +752,20 @@ the ungoverned agent in red and the governed agent in blue.
 
 ### UI navigation
 
-[Navbar.tsx](ui/src/components/Navbar.tsx) renders five primary tabs: **AI Gateway**,
-**MCP Gateway**, **Analytics & Cost**, **Admin Console** and **Agent Showcase**, plus an
+[Navbar.tsx](ui/src/components/Navbar.tsx) renders four primary tabs: **AI Models**,
+**MCP Tools**, **Analytics & Cost**, and **Admin Console**, plus an
 **Architecture** button.
 
-**Admin Console** (admin view only) hosts Developer Wallets, Token Pricing, Rate Plans,
+**Admin Console** (Engineering & IT view only) hosts AI Products, MCP Products, Developer Wallets, Token Pricing, Rate Plans,
 **Guardrails & Policies**, and the docked **Ask Apigee** panel.
 
 - A **Dev / Prod** toggle shows either the Dev sandbox products (`Engineering and IT Dev`,
-  `Analysts and Knowledge Workers Dev`, `Customer Support and Sales Dev`) and dev rate card, which
+  `Analysts and Knowledge Workers Dev`, `Customer Support and Sales Dev`, plus MCP `<name> Dev` clones) and dev rate card, which
   are editable, or the live Prod config, which is **read-only**: saving there explains that prod
   changes go through a pull request, and the server refuses prod writes with 403 `prod_read_only`
   ([consoleEnv.js](ui/server/consoleEnv.js)).
 - **Compare Dev ↔ Prod** ([EnvCompareModal.tsx](ui/src/components/EnvCompareModal.tsx)) lists
-  model, quota, attribute and rate-card differences, so you can review Ask Apigee changes before
+  model, quota, MCP tool, attribute and rate-card differences, so you can review Ask Apigee changes before
   raising a PR.
 
 **Architecture** opens [ArchitectureBlueprintModal.tsx](ui/src/components/ArchitectureBlueprintModal.tsx),
@@ -928,13 +774,7 @@ an interactive reference diagram with three views:
 - **Solution Overview** (the default): an animated walkthrough
   ([AgentFlowDiagram.tsx](ui/src/components/AgentFlowDiagram.tsx)) of one agent loop: User →
   Agent → AI Gateway (policy chips light up) → Vertex AI returns a tool call → Agent → MCP Gateway
-  → REST API → tool result back through the AI Gateway → final answer to the user. The optional
-  Apigee-hosted MCP → REST step is the MCP Gateway's last step, highlighted in amber, so only the
-  REST API sits outside. Self-hosted MCP and 3rd-party MCP are drawn alongside with BigQuery,
-  Salesforce, SAP and Jira logos; Other models are shown as Anthropic, Amazon Bedrock, OpenAI,
-  DeepSeek and self-hosted logos next to Gemini (logos are Simple Icons paths in brandLogos.ts).
-  It has play/pause/step/speed controls and reduced-motion support, and the AI Gateway / MCP
-  Gateway boxes drill down.
+  → REST API → tool result back through the AI Gateway → final answer to the user.
 - **AI Gateway Flow** and **MCP Tools Flow**: clickable policy XML inspection and live trace
   status correlation.
 
@@ -953,81 +793,12 @@ the 24H/7D/30D range, and two sections:
   ([routingSavings.js](ui/src/utils/routingSavings.js)).
 - **Tools Gateway**: MCP traffic from [ToolsAnalytics.tsx](ui/src/components/ToolsAnalytics.tsx) via
   `/api/analytics/tools-stats` ([toolsAnalytics.js](ui/server/toolsAnalytics.js)): tool calls, allowed /
-  denied (401/403) / rejected (400) / throttled (429), latency, per tool server
-  (`mcp`, `bigquery-mcp`, `servicenow-mcp`) and per caller. Admins get the same **user filter** as
-  AI Gateway (real users via `developer_email`; Sales/Loans shown as personas); the choice is shared
-  between both sections. **Tools Used** and **Tool Call Logs** come from `/api/logs/tools`
-  ([toolLogs.js](ui/server/toolLogs.js)), which reads the MCP proxies' ML-CloudLogging entries in
-  Cloud Logging and parses the JSON-RPC bodies into per-tool counts, errors, latency and an expandable
-  request/response log. These log entries carry no caller, so with a user filter selected they
-  are shown as "unattributed".
-
-### Customer themes
-
-The palette button (bottom right) opens **Customer theme**
-([ThemeStudioModal.tsx](ui/src/components/ThemeStudioModal.tsx)). A theme re-skins the app for the
-audience in the room: the customer logo replaces the top-left logo (the Apigee logo stays above the
-AI Gateway), brand colours drive the blue/indigo/purple and cyan/teal Tailwind families through CSS
-variables (status emerald/amber/rose stay fixed), the font is loaded from Google Fonts, and the
-**industry** renames the personas and swaps the AI-tab scenario prompts
-([industry_scenario_prompts.md](docs/industry_scenario_prompts.md)). Access, models and quotas are
-unchanged; scenarios never name the customer. Logic lives in
-[customerTheme.js](ui/src/utils/customerTheme.js) and
-[themePalette.js](ui/src/utils/themePalette.js). `?customer=<id>` applies a theme,
-`?customize=open` opens the panel.
-
-- **Apigee (default)**: only its industry can be changed. The choice is kept in the browser across
-  reloads and resets to Generic on a hard refresh (Cmd/Ctrl+Shift+R, detected by
-  [reloadHint.js](ui/server/reloadHint.js)).
-- **Brand header**: a theme can also carry a **full logo** with the company name (`wordmarkUrl`,
-  shown top-left at 1280 px and wider, the square logo below that and as the favicon) and a
-  **header bar colour** (`headerBg`, e.g. ICICI orange, Axis maroon; empty = white), with the
-  full logo optionally **shown in white** on a dark bar (`wordmarkWhite`). With either one set, a
-  3 px **brand stripe** in one colour (primary, or accent if the primary blends into the bar) runs along the bottom of the header, like the blue band
-  under HPCL's site header. The menu buttons keep their light fill so they read on any bar;
-  on a coloured bar the square logo sits on a small white plate. See `brandHeader()` in
-  [customerTheme.js](ui/src/utils/customerTheme.js).
-- **Customer library**: shared themes in the private bucket `gs://your-gcp-project-customer-themes`
-  (`themes/<id>.json`, `logos/<id>`, `wordmarks/<id>`, `industries/<id>.json`), served by
-  [themeLibrary.js](ui/server/themeLibrary.js): `GET /api/themes` (themes and added industries),
-  `POST /api/themes/requests`, `PUT /api/themes/<id>`, `GET /api/themes/logo/<id>`,
-  `GET /api/themes/wordmark/<id>`.
-  Presenters can add and edit, not remove. Requesting an existing customer returns 409 `exists`;
-  an edit must send the `updatedAt` it started from (`baseUpdatedAt`), else 409 `stale`.
-- **Request a theme** (name and website required; logo and industry optional) runs the theme agent:
-  1. **Reads the customer's homepage** (and up to 3 same-site stylesheets; public hosts only, 6 s
-     and size caps): `meta theme-color`, the most used non-grey colours, the fonts it loads, its
-     icon links (including inline `data:image/svg+xml` favicons), its header `<img>` logos, and the
-     **header bar background** from CSS rules for `header` / `nav` / `.header…` / `.navbar…`
-     (`var(--x)` resolved, Tailwind `--tw-*` from the rule's fallback, gradients read at their
-     midpoint; overlay / backdrop / drawer / menu / button rules skipped).
-  2. **Asks Gemini through the prod AI Gateway** with the caller's admin key (so the call shows in
-     Analytics), Google Search grounded first, with the site evidence in the prompt. Colours the
-     site does not use are replaced by the site's own; a site font on the font list wins.
-  3. **Industry**: the presenter's pick, else the agent's pick from the built-in and added
-     industries. If none fits, the agent **adds the industry** to the library
-     (`industries/<id>.json`, reused by later customers in the same industry): the model fills
-     short slots (a portfolio, a platform, two security controls, ...) that go into fixed templates
-     in [industryGenerator.js](ui/server/industryGenerator.js), so every scenario prompt keeps the
-     shape its outcome depends on (router category, cache similarity, token size, Model Armor
-     block). Added industries show as "(added by agent)" in the pickers; at most 60 are added.
-  4. **Full logo**: the first header logo that is at least 2:1 wide and sharp (SVG, or 32 px+
-     tall). If there is none (the site blocks bots, e.g. BookMyShow), or it is a white logo with
-     no dark header bar on the site (ICICI Lombard), the agent uses the **official logo from
-     Wikipedia** (the company article's infobox `logo`) or else the best-named `<name> logo` file
-     on **Wikimedia Commons** (`fetchReferenceLogo`, descriptive User-Agent per Wikimedia policy).
-     **Header bar**: the site's header colour when it is not white; when the CSS shows no
-     header at all (JS-rendered sites such as Axis and Ayala Land), Gemini's grounded
-     `headerBackground` if it is a dark bar (on a site the agent could not read at all, only when
-     there is no dark full logo, so BookMyShow stays white); a white full logo with no such colour
-     gets the primary behind it. A dark full logo on a dark bar is **shown in white**
-     (`wordmarkWhite`), as the customer's own site does (`chooseHeaderBg`, `wantsWhiteWordmark`,
-     using the logo's pixel/fill lightness).
-  5. **Logo** (square, also the favicon): uploaded file, else the page's icon links (Apple touch
-     icon, SVG, large PNG; wide or near-white images only as a last resort), else
-     `/apple-touch-icon.png`, else Google's favicon service; a square Wikipedia/Commons logo beats
-     a last-resort image.
-  6. Saves to the bucket only if the id is new.
+  denied (401/403) / rejected (400) / throttled (429), latency, per tool server (`mcp`) and per caller.
+  Admins get the same **user filter** as AI Gateway (real users via `developer_email`; Sales/Loans shown
+  as personas); the choice is shared between both sections. **Tools Used** and **Tool Call Logs** come
+  from `/api/logs/tools` ([toolLogs.js](ui/server/toolLogs.js)), which reads the MCP proxy's
+  `ML-CloudLogging` entries in Cloud Logging and parses the JSON-RPC bodies into per-tool counts, errors,
+  latency and an expandable request/response log.
 
 ### First-run developer onboarding
 
@@ -1070,7 +841,7 @@ call is priced in micro-dollars, so check the tooltip when a tile shows `$0.00`.
 ### Prerequisites
 
 - **Node.js** v20+ and **npm**
-- **Python** 3.10+ (only for the `agents/` ADK service)
+- **Python** 3.10+ (for the Apigee bundle validation and provisioning scripts)
 - **gcloud CLI** authenticated against GCP project `your-gcp-project`. The dev server runs
   `gcloud auth print-access-token` and `gcloud auth print-identity-token` for Management API and
   SSO simulation
@@ -1286,38 +1057,6 @@ gcloud run deploy apigee-ai-gateway-ui \
 Full load balancer, IAP, DNS and troubleshooting detail lives in
 [cloud_run_iap_deployment_guide.md](docs/cloud_run_iap_deployment_guide.md).
 
-### Daily pricing & model watch
-
-[services/model-watch](services/model-watch) is a Cloud Run job that Cloud Scheduler runs every day
-at 07:00 (Asia/Singapore). It reads the
-[Vertex AI pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing) page
-(source of truth, as the gateway calls Vertex), the
-[Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) page (cross-check) and the
-[Gemini API changelog](https://ai.google.dev/gemini-api/docs/changelog), and writes
-`gs://<bucket>/model-watch/latest.json`.
-
-The Admin Console shows a **Pricing & model watch** alert built from that report and the live
-`ai-model-rates` card ([server/modelWatch.js](ui/server/modelWatch.js)):
-
-| Finding | Example |
-| :--- | :--- |
-| Rate-card drift | Card says `gemini-3.1-pro-preview` 1.25 / 5.00; Vertex lists 2.00 / 12.00 |
-| Deprecation of a model in use, with its replacement | `gemini-3.5-flash` deprecated → `gemini-3.6-flash` |
-| Scheduled price change | `gemini-3.8-flash` 0.75 / 3.75 → 1.50 / 7.50 from 2027-01-01 |
-| New model not in the card | `gemini-3.6-flash` |
-| Any price change on the Vertex AI page, all models (last 30 days) | Grok, Llama, Mistral, DeepSeek, Imagen, Veo, embeddings, tuning, caching, Priority/Flex tiers: ~1,700 prices across ~170 models |
-| Watcher health | A page failed to load or its layout changed (never reported as "no change") |
-
-Fixes go through a pull request: **Copy & open PR** copies the corrected rate card and opens the
-GitHub editor for `apigee/config/model_rate_card.json` (set `MODEL_WATCH_GITHUB_REPO=owner/repo`).
-After merging, publish with `apigee/scripts/sync_rate_card.sh`. **Check now** runs the job on demand.
-
-```bash
-services/model-watch/deploy.sh                 # SA, job, scheduler, IAM, first run (idempotent)
-python3 services/model-watch/watch.py --dry-run   # local check, writes nothing
-python3 -m unittest discover -s services/model-watch
-```
-
 ### Deploying the Apigee proxies
 
 Bundle packaging, validation and deployment are scripted in
@@ -1328,30 +1067,11 @@ Bundle packaging, validation and deployment are scripted in
 `test_autorouting.sh` / `test_token_limit.sh` for shell-based smoke tests.
 `deploy_proxy.sh --proxy mcp` is refused (exit 1): the `mcp` proxy is managed in the Apigee UI.
 
-[apihub_catalog.py](apigee/scripts/apihub_catalog.py) curates the
-**API hub** catalog (`your-gcp-project`, `asia-southeast1`). It creates the Business Unit and Team
-values under **Settings → Attributes**, then fills in each synced proxy's BU, team, owner
-(mocked as `<team>@example.com`), style (REST / MCP / WebSocket / GraphQL), service type
-(**Model** for the LLM proxies, **Code** otherwise), maturity, target users, description and
-version lifecycle. It never overwrites a description, owner or lifecycle that is already set, and
-can be re-run safely. Every `industries/*.json` pack is included automatically, and
-`provision_industry_pack.py` runs it for a new pack's `<id>-mcp`. A new proxy only appears in
-API hub after the Apigee plugin's 6-hourly sync, so re-run it after the next sync if the first run
-reports the proxy as not synced yet. See
-[industries/README.md](industries/README.md#api-hub) for the optional `apihub` block. To add a
-non-industry proxy, add it to `CATALOG` in the script.
-
-```bash
-python3 apigee/scripts/apihub_catalog.py --dry-run                    # preview the whole catalog
-python3 apigee/scripts/apihub_catalog.py                              # apply to every API
-python3 apigee/scripts/apihub_catalog.py --only banking-mcp          # one API (exit 1 + next sync time if not synced yet)
-```
-
 [generate_demo_traffic.py](apigee/scripts/generate_demo_traffic.py)
 populates Apigee Analytics and Monetization with realistic traffic ahead of a demo. It discovers
 every active developer and their approved keys through the Management API via `gcloud`
 (provisioning a `Unified Admin <username> App` for any developer without one), sends live
-requests across `/auto`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview` and the other catalog models,
+requests across `/auto`, `gemini-3.5-flash-lite`, `gemini-4-argon` and the other catalog models,
 then applies immediate micro-dollar wallet adjustments so prepaid balances reflect the consumption
 straight away.
 

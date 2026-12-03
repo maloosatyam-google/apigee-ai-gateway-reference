@@ -42,7 +42,7 @@ TOKEN=$(gcloud auth print-access-token); API=https://apigee.googleapis.com/v1/or
 sed "s/<ENV>/$ENV/" ./ai-gateway-v1/api_product.json | curl -s -X POST -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d @- $API/apiproducts
 # create a developer + app with that product (UI or apigeecli), then:
-curl -si https://$HOST/ai/v1/models/gemini-3.6-flash:generateContent -H "x-apikey: $KEY" \
+curl -si https://$HOST/ai/v1/models/gemini-4-hydrogen:generateContent -H "x-apikey: $KEY" \
   -H 'Content-Type: application/json' -d '{"contents":[{"role":"user","parts":[{"text":"Hello"}]}]}' | grep -i x-gateway
 ```
 
@@ -115,7 +115,7 @@ before the lookup and MISS in the **TargetEndpoint** PreFlow, which only runs on
 so do not classify or route before the lookup.
 
 ## 5. Cost, budget, monetization
-- Keep the rate card in an environment **KVM** as JSON (`{"gemini-3.6-flash":{"input":0.5,"output":3.0},...}`, USD per 1M tokens).
+- Keep the rate card in an environment **KVM** as JSON (`{"gemini-4-hydrogen":{"input":1.5,"output":7.5},...}`, USD per 1M tokens).
   `JS-CalculateCost` computes `flow.tx_cost_usd` and `flow.tx_cost_micros`. Count thinking tokens at the output rate.
 - **Budget:** a Quota pair on `SharedName developer-budget-counter`, with limits from product attributes `developer.budget.*`.
   The read side is `EnforceOnly` with `continueOnError="true"`, followed by an explicit RaiseFault 429 on `ratelimit.X.failed`.

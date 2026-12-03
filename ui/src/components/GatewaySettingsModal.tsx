@@ -4,8 +4,6 @@ import { DEFAULT_SETTINGS, USERS, DEFAULT_SSO_USER } from '../services/defaultSe
 import { personaById } from '../utils/personas';
 import { X, Save, RotateCcw, ShieldCheck, Server, User, AlertTriangle, Zap } from 'lucide-react';
 import { usePersonaVoice } from '../utils/voice';
-import { useCustomerTheme } from './CustomerThemeProvider';
-import { personaDisplay } from '../utils/customerTheme';
 import { APIGEE_BASE_PROD } from '../config/deployment.js';
 
 interface GatewaySettingsModalProps {
@@ -23,9 +21,7 @@ export const GatewaySettingsModal: React.FC<GatewaySettingsModalProps> = ({
 }) => {
   const [form, setForm] = useState<GatewaySettings>({ ...settings });
   const { sp } = usePersonaVoice('persona');
-  const { theme } = useCustomerTheme();
-  /** Persona copy in the customer theme's industry wording. */
-  const pd = (id: UserPersona) => personaDisplay(personaById(id), theme.industry);
+  const pd = (id: UserPersona) => personaById(id);
 
   if (!isOpen) return null;
 

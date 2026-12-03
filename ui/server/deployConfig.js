@@ -73,10 +73,8 @@ export const UI_MGMT_SA = env('UI_MGMT_SA', `apigee-ui-mgmt-sa@${GCP_PROJECT_ID}
 
 const runUrl = (service) =>
   GCP_PROJECT_NUMBER ? `https://${service}-${GCP_PROJECT_NUMBER}.${GCP_REGION}.run.app` : '';
-export const INDUSTRY_APIS_URL = env('INDUSTRY_APIS_URL', runUrl('industry-apis'));
 export const CUSTOMER_SERVICE_API_URL = env('CUSTOMER_SERVICE_API_URL', runUrl('customer-service-api'));
-export const AGENT_SHOWCASE_URL = env('AGENT_SHOWCASE_URL', runUrl('agent-showcase-api'));
-export const THEME_BUCKET = env('THEME_BUCKET', `${GCP_PROJECT_ID}-customer-themes`);
+export const BUSINESS_INSIGHTS_API_URL = env('BUSINESS_INSIGHTS_API_URL', runUrl('business-insights-api'));
 
 /** Values the browser needs. Served as window.__RUNTIME_CONFIG__ by /env-config.js. */
 export function publicRuntimeConfig(overrides = {}) {

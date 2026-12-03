@@ -1,22 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
-import { Settings2, Compass, Palette, Sparkles } from 'lucide-react';
+import { Settings2, Sparkles } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { ChatPlayground } from './components/ChatPlayground';
 import { McpPlayground } from './components/McpPlayground';
 import { MonetizationManager } from './components/MonetizationManager';
 import { AdminAgentPanel, ASSISTANT_NAME } from './components/AdminAgentPanel';
-import { AgentShowcase } from './components/AgentShowcase';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { ToolsAnalytics } from './components/ToolsAnalytics';
 import { GatewaySettingsModal } from './components/GatewaySettingsModal';
-import { ThemeStudioModal } from './components/ThemeStudioModal';
-import { useCustomerTheme } from './components/CustomerThemeProvider';
-import { THEME_PROMPT_DAY_KEY, localDayKey, shouldOpenThemeOnLoad } from './utils/customerTheme';
 import { ArchitectureBlueprintModal } from './components/ArchitectureBlueprintModal';
 import { DeveloperOnboardingModal, DeveloperOnboardingResult } from './components/DeveloperOnboardingModal';
-import { GuidedTour } from './components/GuidedTour';
-import { TourActionId } from './services/tourSteps';
-import { resetDemoData } from './services/demoData';
 import { GatewaySettings, ChatMessage, GatewayTelemetry, McpTelemetry, UserPersona, AppTab, AppTheme, AVAILABLE_THEMES } from './types';
 import { DEFAULT_SETTINGS, USERS, createSsoUserFromEmail } from './services/defaultSettings';
 import { isSessionExpiredResponse, recoverExpiredSession, markSessionHealthy } from './services/session';
@@ -25,9 +18,6 @@ import { PersonaVoiceContext, voiceForAdminRole, voiceForPersona, speakerForAdmi
 import { APIGEE_BASE_PROD } from './config/deployment.js';
 
 export function App() {
-  // Subscribing re-renders the whole tree on a theme switch, so every tab (AI, MCP,
-  // Analytics, Admin, Agent) picks up the industry wording without a remount.
-  useCustomerTheme();
   const [onboardingModal, setOnboardingModal] = useState<{
     isOpen: boolean;
     email: string;
@@ -41,54 +31,11 @@ export function App() {
     }
     return false;
   });
-  /**
-   * The guided tour. `?tour=open` exists so a presenter can put the tour on a bookmark
-   * or a slide link and land straight in it, the same way `?settings=open` works.
-   */
-  const [isTourOpen, setIsTourOpen] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('tour') === 'open';
-    }
-    return false;
-  });
-  /**
-   * Customer theme panel (logo, colours, font, industry). Opens once per calendar day
-   * on first load so presenters can set the customer theme before a demo without
-   * popping up on every refresh; `?customize=open` always opens it.
-   */
   // Ask Apigee drawer (every tab except the Admin Console, which docks its own).
   const [isAssistantOpen, setIsAssistantOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('askApigee') === '1';
   });
-  const [isThemeOpen, setIsThemeOpen] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    let lastShownDay: string | null = null;
-    try {
-      lastShownDay = localStorage.getItem(THEME_PROMPT_DAY_KEY);
-    } catch {
-      /* storage disabled */
-    }
-    return shouldOpenThemeOnLoad({
-      search: window.location.search,
-      lastShownDay,
-    });
-  });
-  useEffect(() => {
-    if (!isThemeOpen) return;
-    try {
-      localStorage.setItem(THEME_PROMPT_DAY_KEY, localDayKey());
-    } catch {
-      /* storage disabled */
-    }
-  }, [isThemeOpen]);
-  /** A scenario the current tour step wants run, consumed once by ChatPlayground. */
-  const [tourAction, setTourAction] = useState<TourActionId | null>(null);
-  // Each guided demo starts from the seed data (refunds / cases from earlier runs are undone).
-  // Fire-and-forget: a failed reset must not block the tour.
-  useEffect(() => {
-    if (isTourOpen) resetDemoData().catch(() => undefined);
-  }, [isTourOpen]);
   const [isArchitectureOpen, setIsArchitectureOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       return new URLSearchParams(window.location.search).get('arch') === 'open';
@@ -113,9 +60,6 @@ export function App() {
   });
   // Theme is resolved once from the URL and never changes at runtime, so it is
   // deliberately not state. `light` is the only stylesheet that exists today.
-  // Customer branding (logo, colours, font, industry wording) does not use this
-  // attribute: it is applied at runtime by CustomerThemeProvider through CSS
-  // variables (see src/utils/customerTheme.js), on top of the light stylesheet.
   //
   // The `dark` class is never applied. Tailwind's `dark:` variants have been
   // stripped from the components; the light theme is an override layer over
@@ -335,7 +279,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('tab') as AppTab;
-      if (p && ['ai-gateway', 'mcp-gateway', 'monetization', 'kvm-pricing', 'analytics', 'agent-showcase'].includes(p)) {
+      if (p && ['ai-gateway', 'mcp-gateway', 'monetization', 'kvm-pricing', 'analytics'].includes(p)) {
         return p;
       }
     }
@@ -592,8 +536,6 @@ export function App() {
             activeTelemetry={activeTelemetry}
             setActiveTelemetry={setActiveTelemetry}
             onResetChat={handleResetChat}
-            tourAction={tourAction}
-            onTourActionHandled={() => setTourAction(null)}
             onOpenRequestFlow={(telemetry) => {
               setActiveTelemetry(telemetry);
               setArchInitialTab('ai-gateway');
@@ -612,8 +554,6 @@ export function App() {
               setIsArchitectureOpen(true);
             }}
           />
-        ) : activeTab === 'agent-showcase' ? (
-          <AgentShowcase />
         ) : activeTab === 'monetization' || activeTab === 'kvm-pricing' || activeTab === 'rate-cards' ? (
           /*
             The Admin Console and its agent share the row. MonetizationManager owns its
@@ -711,13 +651,8 @@ export function App() {
         )}
       </main>
 
-      {/* Floating Bottom-Right Corner Control: Guided Tour + Gateway Settings */}
+      {/* Floating Bottom-Right Corner Control: Ask Apigee + Gateway Settings */}
       <div className="fixed bottom-3 right-4 z-40 flex items-center gap-1.5 bg-white/95 backdrop-blur-md p-1.5 rounded-xl border border-slate-200 shadow-xl">
-        {/*
-          Labelled, not icon-only, unlike its neighbour. Whoever needs this button has
-          never seen the app before, so a bare compass glyph would be a riddle - and the
-          settings cog next to it is only decipherable because everyone already knows it.
-        */}
         {!onConsoleTab && (
           <button
             type="button"
@@ -741,26 +676,6 @@ export function App() {
         )}
         <button
           type="button"
-          data-tour-id="guide-me"
-          onClick={() => setIsTourOpen(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shadow-xs text-xs font-semibold"
-          title="Take a guided walkthrough of the demo"
-        >
-          <Compass className="w-4 h-4" />
-          <span>Guide me</span>
-        </button>
-        <button
-          type="button"
-          data-tour-id="customer-theme"
-          onClick={() => setIsThemeOpen(true)}
-          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-600 hover:text-blue-600 transition cursor-pointer shadow-xs"
-          title="Customer theme: logo, colours, font and industry"
-          aria-label="Customer theme"
-        >
-          <Palette className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
           data-tour-id="gateway-settings"
           onClick={() => setIsSettingsOpen(true)}
           className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-600 hover:text-blue-600 transition cursor-pointer shadow-xs"
@@ -770,15 +685,6 @@ export function App() {
         </button>
       </div>
 
-      {/* Interactive Guided Demo */}
-      <GuidedTour
-        open={isTourOpen}
-        onClose={() => setIsTourOpen(false)}
-        isAdmin
-        onRequestTab={setActiveTab}
-        onRunAction={setTourAction}
-      />
-
       {/* Gateway Configuration Drawer / Modal */}
       <GatewaySettingsModal
         isOpen={isSettingsOpen}
@@ -786,9 +692,6 @@ export function App() {
         settings={settings}
         onSave={(newSettings) => setSettings(newSettings)}
       />
-
-      {/* Customer theme panel */}
-      <ThemeStudioModal isOpen={isThemeOpen} onClose={() => setIsThemeOpen(false)} />
 
       {/* Interactive Architecture Blueprint Modal */}
       <ArchitectureBlueprintModal

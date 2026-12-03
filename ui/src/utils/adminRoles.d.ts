@@ -29,7 +29,7 @@ export function roleCan(roleId: string | undefined, capability: AdminCapability)
 export function ownerLabel(capability: AdminCapability): string;
 export function capabilityForChange(descriptor: { kind?: string; attribute?: string }): AdminCapability;
 
-export type AdminConsoleTab = 'products' | 'wallets' | 'rate-cards' | 'rate-plans' | 'policies';
+export type AdminConsoleTab = 'products' | 'mcp-products' | 'wallets' | 'rate-cards' | 'rate-plans' | 'policies';
 export type ProductConfigSection = 'models' | 'routing' | 'budget' | 'custom';
 export const TAB_CAPABILITIES: Record<AdminConsoleTab, AdminCapability[]>;
 export const SECTION_CAPABILITIES: Record<ProductConfigSection, AdminCapability[]>;

@@ -3,7 +3,7 @@
  * tests/adminroles.unit.test.mjs keeps the two equal.
  *
  * `models` lists what each persona's API product entitles, so the UI can
- * explain why a scenario switches persona (e.g. Gemini 4 Argon is Engineering & IT
+ * explain why a scenario switches persona (e.g. Gemini 4 Carbon is Engineering & IT
  * only) instead of silently changing it.
  */
 export const PERSONAS = [
@@ -13,14 +13,15 @@ export const PERSONAS = [
     short: 'Eng & IT',
     product: 'Engineering and IT',
     mcpProduct: 'Enterprise Tools MCP',
-    summary: 'Every model, incl. Gemini 4 Argon & Gemini Pro',
+    summary: 'Every model, incl. Gemini 4 Carbon, Neon & Claude Opus',
     models: [
       'gemini-3.5-flash-lite',
-      'gemini-3.6-flash',
-      'gemini-3.1-pro-preview',
-      'claude-haiku-5-5',
+      'gemini-4-hydrogen',
+      'gemini-4-neon',
       'gemini-4-argon',
-      'gemini-3.8-flash',
+      'gemini-4-carbon',
+      'claude-haiku-5-5',
+      'claude-opus-5-5',
     ],
   },
   {
@@ -29,12 +30,12 @@ export const PERSONAS = [
     short: 'Analysts',
     product: 'Analysts and Knowledge Workers',
     mcpProduct: 'Business Insights Tools MCP',
-    summary: 'Gemini Pro & Flash family, no Claude',
+    summary: 'Gemini 4 Argon, Neon, Hydrogen & Flash-Lite, no Claude',
     models: [
-      'gemini-3.1-pro-preview',
+      'gemini-4-argon',
+      'gemini-4-neon',
       'gemini-3.5-flash-lite',
-      'gemini-3.6-flash',
-      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
     ],
   },
   {
@@ -43,8 +44,8 @@ export const PERSONAS = [
     short: 'Support & Sales',
     product: 'Customer Support and Sales',
     mcpProduct: 'Customer Service Tools MCP',
-    summary: 'Fast, low-cost models; Pro only for hard questions',
-    models: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'claude-haiku-5-5'],
+    summary: 'Fast, low-cost models; Argon only for hard questions',
+    models: ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'claude-haiku-5-5'],
   },
 ];
 

@@ -49,7 +49,7 @@ test('entry parsing: tool name, args, backend latency, fault-inferred status', (
   assert.equal(q.httpStatus, 429);
   assert.equal(q.outcome, 'throttled');
 
-  const k = parseToolLogEntry(entry({ apiProxyName: 'bigquery-mcp', requestContent: '{"method":"tools/list"}', responseStatusCode: '', faultName: 'FailedToResolveAPIKey' }));
+  const k = parseToolLogEntry(entry({ apiProxyName: 'mcp', requestContent: '{"method":"tools/list"}', responseStatusCode: '', faultName: 'FailedToResolveAPIKey' }));
   assert.equal(k.outcome, 'denied');
   assert.equal(k.tool, '');
 
@@ -58,7 +58,7 @@ test('entry parsing: tool name, args, backend latency, fault-inferred status', (
 
 test('caller attribution when the proxy logs developer fields', () => {
   const r = parseToolLogEntry(entry({
-    apiProxyName: 'servicenow-mcp', requestContent: call('listIncidents'), responseContent: ok(), responseStatusCode: '200',
+    apiProxyName: 'mcp', requestContent: call('getCustomer'), responseContent: ok(), responseStatusCode: '200',
     developerApp: 'Unified Admin jordanlee App', developerEmail: 'jordan.lee@example.com',
   }));
   assert.equal(r.attributed, true);
@@ -93,7 +93,7 @@ test('aggregation: tools used, protocol calls hidden by default, user + tool fil
 
 test('filter and query validation keep the Cloud Logging filter safe', () => {
   const f = toolLogsFilter({ project: 'p', env: 'prod', sinceIso: '2026-01-01T00:00:00Z' });
-  assert.match(f, /jsonPayload\.apiProxyName=\("mcp" OR "bigquery-mcp" OR "servicenow-mcp"\)/);
+  assert.match(f, /jsonPayload\.apiProxyName=\("mcp"\)/);
   assert.match(f, /jsonPayload\.environmentName="prod"/);
   const q = (s) => parseToolLogsQuery(new URLSearchParams(s));
   assert.equal(q('env=dev&window=7d').value.env, 'dev');

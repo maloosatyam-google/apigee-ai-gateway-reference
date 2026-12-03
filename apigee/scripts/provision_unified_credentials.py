@@ -259,12 +259,8 @@ def main():
         "analysts_and_knowledge_workers.json",
         "customer_support_and_sales.json",
         "enterprise_tools_mcp.json",
-        "bigquery_tools_mcp.json",
-        "servicenow_tools_mcp.json",
-        "servicenow_tools_mcp_create_incident.json",
         "customer_service_tools_mcp.json",
         "business_insights_tools_mcp.json",
-        "llm_passthrough.json"
     ]
 
     print("1. Synchronizing API Products...")

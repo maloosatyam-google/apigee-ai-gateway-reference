@@ -13,8 +13,7 @@ const FIXTURE = {
   DEMO_ADMIN_EMAIL: 'admin@example.com',
   PERSONA_APP_DEVELOPER: 'persona.owner@example.com',
   CUSTOMER_SERVICE_API_URL: 'https://customer-service-api-123456789012.asia-southeast1.run.app',
-  INDUSTRY_APIS_URL: 'https://industry-apis-123456789012.asia-southeast1.run.app',
-  AGENT_SHOWCASE_URL: 'https://agent-showcase-api-123456789012.asia-southeast1.run.app',
+  BUSINESS_INSIGHTS_API_URL: 'https://business-insights-api-123456789012.asia-southeast1.run.app',
 };
 for (const [k, v] of Object.entries(FIXTURE)) process.env[k] = v;
-for (const k of ['VITE_SSO_USER_EMAIL', 'THEME_BUCKET', 'VITE_INDUSTRY_APIS_LOCAL', 'INDUSTRY_APIS_LOCAL']) delete process.env[k];
+for (const k of ['VITE_SSO_USER_EMAIL']) delete process.env[k];

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { toolArea } from '../utils/industryPacks';
 import { McpTelemetry, McpTool } from '../types';
 import {
   Activity,
@@ -107,17 +106,6 @@ const TOOL_DOMAINS: { label: string; badgeClass: string; tools: string[] }[] = [
   // Business Insights API (business-insights-v1), aggregated data only
   { label: 'Finance', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200', tools: ['getrevenuetrends', 'getproductmargins', 'runforecast'] },
   { label: 'Customer Analytics', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200', tools: ['getsupportmetrics', 'getchurnrisk'] },
-  // Other MCP servers
-  {
-    label: 'Data & Analytics',
-    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
-    tools: ['list_dataset_ids', 'get_dataset_info', 'list_table_ids', 'get_table_info', 'execute_sql_readonly', 'execute_sql', 'get_query_results', 'cancel_job'],
-  },
-  {
-    label: 'IT Service Mgmt',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
-    tools: ['listincidents', 'getincident', 'createincident', 'updateincident'],
-  },
 ];
 
 /** Sort key for the tools/list table: domain order, then the order within the domain. */
@@ -131,15 +119,6 @@ const getToolDomain = (toolName: string): { label: string; badgeClass: string } 
   const lower = toolName.toLowerCase();
   const match = TOOL_DOMAINS.find((d) => d.tools.includes(lower));
   if (match) return { label: match.label, badgeClass: match.badgeClass };
-  // Industry pack tools: the pack's business area. Cool tones for customer-facing tools,
-  // warm tones for analyst tools, like the generic APIs above.
-  const packTool = toolArea(toolName);
-  if (packTool) {
-    return {
-      label: packTool.area,
-      badgeClass: packTool.persona === 'ops' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-amber-50 text-amber-700 border-amber-200',
-    };
-  }
   if (lower.includes('loan')) {
     return {
       label: 'Loans & Banking',

@@ -1,9 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChatMessage, GatewaySettings, GatewayTelemetry, ScenarioPreset, PromptTransactionRecord, KeyTier, UserPersona } from '../types';
 import { sendPromptToApigee, getGatewayTargetUrl, PromptRequestOptions } from '../services/apigeeClient';
-import { TourActionId } from '../services/tourSteps';
 import { GatewayTraceViewer } from './GatewayTraceViewer';
-import { SCENARIO_PRESETS, USERS, getUserInfo, DEFAULT_SSO_USER, AUTO_ROUTING_EXAMPLES, CACHE_EXAMPLES, CACHE_DEMO_MODEL, TOKEN_LIMIT_EXAMPLES, TOKEN_DEMO_MAX_OUTPUT_TOKENS, UNAUTHORIZED_401_EXAMPLES, MODEL_ARMOR_EXAMPLES } from '../services/defaultSettings';
+import { SCENARIO_PRESETS, USERS, getUserInfo, DEFAULT_SSO_USER, AUTO_ROUTING_EXAMPLES, CACHE_EXAMPLES, CACHE_DEMO_MODEL, CACHE_DEMO_SYSTEM_INSTRUCTION, CACHE_DEMO_THINKING_LEVEL, TOKEN_LIMIT_EXAMPLES, TOKEN_DEMO_MAX_OUTPUT_TOKENS, UNAUTHORIZED_401_EXAMPLES, MODEL_ARMOR_EXAMPLES } from '../services/defaultSettings';
 import type { BusinessCopy } from '../services/defaultSettings';
 import { Send, Bot, User, ShieldAlert, Activity, Sparkles, Shield, Database, Globe, RotateCcw, Zap, Workflow, AlertTriangle, Info, ChevronDown } from 'lucide-react';
 import { ApigeeColorSymbol } from './ApigeeLogo';
@@ -15,23 +14,14 @@ import { usePersonaVoice } from '../utils/voice';
 import type { Lines } from '../utils/voice';
 import { MarkdownMessage } from './MarkdownMessage';
 import ScrollHintRow from './ScrollHintRow';
-import { useCustomerTheme } from './CustomerThemeProvider';
-import { personaDisplay, themedPrompt } from '../utils/customerTheme';
-
-/**
- * Scenario presets whose prompt is the first step of an example list, so the
- * customer theme's industry prompt (keyed by example id) applies to them too.
- */
-const PRESET_EXAMPLE_ID: Record<string, string> = {
-  'unauthorized-toggle': 'auth-missing',
-  'auto-routing': 'auto-general',
-  'model-armor-toggle': 'armor-destructive',
-  'token-limit-toggle': 'token-pass',
-  'cache-toggle': 'cache-seed',
-  'no-cache': 'cache-seed',
-};
 
 const KEY_TIER_FOR_PERSONA: Record<UserPersona, KeyTier> = { admin: 'admin', sales_agent: 'sales', loans_agent: 'loans' };
+
+const CACHE_DEMO_REQUEST_OPTIONS: PromptRequestOptions = {
+  stateless: true,
+  systemInstruction: CACHE_DEMO_SYSTEM_INSTRUCTION,
+  thinkingLevel: CACHE_DEMO_THINKING_LEVEL,
+};
 
 interface ChatPlaygroundProps {
   settings: GatewaySettings;
@@ -43,13 +33,6 @@ interface ChatPlaygroundProps {
   onTransactionRecorded?: (tx: PromptTransactionRecord) => void;
   onResetChat?: () => void;
   onOpenRequestFlow?: (telemetry: GatewayTelemetry) => void;
-  /**
-   * A scenario the guided tour wants run. The tour narrates live responses rather than
-   * screenshots, so it reuses the exact handlers behind the demo chips - there is no
-   * second, tour-only code path that could drift from what the chips actually do.
-   */
-  tourAction?: TourActionId | null;
-  onTourActionHandled?: () => void;
 }
 
 export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
@@ -62,8 +45,6 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
   onTransactionRecorded,
   onResetChat,
   onOpenRequestFlow,
-  tourAction,
-  onTourActionHandled,
 }) => {
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -81,11 +62,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
   //   analysts         Analysts & Knowledge Workers: research and analysis
   //   support          Customer Support & Sales: customer replies
   const { sp } = usePersonaVoice('persona');
-  // Customer theme: the industry prompt for each predefined scenario (see INDUSTRIES).
-  const { theme: customerTheme } = useCustomerTheme();
-  const industryPrompt = (exampleId: string, fallback: string) =>
-    themedPrompt(exampleId, customerTheme.industry, fallback);
-  const personaLabel = (id: UserPersona) => personaDisplay(personaById(id), customerTheme.industry).label;
+  const personaLabel = (id: UserPersona) => personaById(id).label;
   /** Per-speaker preset copy, falling back to the older two-voice fields. */
   const presetLine = (
     preset: ScenarioPreset & BusinessCopy,
@@ -363,12 +340,11 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       setSettings((prev) => ({ ...prev, omitEmailHeader: false }));
     }
 
-    const exampleId = PRESET_EXAMPLE_ID[preset.id];
-    const isStatelessPreset = preset.id === 'no-cache' || preset.id === 'cache-toggle';
+    const isCacheBenchmarkPreset = preset.id === 'no-cache' || preset.id === 'cache-toggle';
     handleExecute(
-      exampleId ? industryPrompt(exampleId, preset.prompt) : preset.prompt,
+      preset.prompt,
       effectiveSettings,
-      isStatelessPreset ? { stateless: true } : undefined,
+      isCacheBenchmarkPreset ? CACHE_DEMO_REQUEST_OPTIONS : undefined,
     );
   };
 
@@ -449,8 +425,8 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
               support: 'Example 2/3: A complex question goes to Gemini Flash, which keeps replies quick and cheap.',
             })
           : sp({
-              technical: 'Example 3/3: Implementation request. Classified as coding and sent to Gemini 4 Argon on the Engineering & IT key.',
-              analysts: "Example 3/3: A coding request goes to Gemini Pro, your team's coding model.",
+              technical: 'Example 3/3: Implementation request. Classified as coding and sent to Gemini 4 Carbon on the Engineering & IT key.',
+              analysts: "Example 3/3: A coding request goes to Gemini 4 Argon, your team's coding model.",
               support: "Example 3/3: A coding request goes to Claude Haiku, your team's low-cost option.",
             }),
       color: 'hover:border-purple-500 hover:text-purple-500',
@@ -498,8 +474,8 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       title:
         cacheStep === 0
           ? sp({
-              technical: 'Step 1: Gemini 4 Argon call with use-cache: true. Cache miss (~11 s); the response is stored for reuse.',
-              analysts: 'Step 1: A detailed question is answered live (~11 s) and saved for reuse.',
+              technical: 'Step 1: Gemini 4 Carbon call with use-cache: true. Cache miss (~12 s); the response is stored for reuse.',
+              analysts: 'Step 1: A detailed question is answered live (~12 s) and saved for reuse.',
               support: 'Step 1: A detailed customer question is answered live and saved for reuse.',
             })
           : sp({
@@ -515,7 +491,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       label: sp({ technical: '🌐 Direct Call (no use-cache)', analysts: '🌐 Fresh analysis (no reuse)', support: '🌐 Fresh reply (no reuse)' }),
       promptId: 'no-cache',
       title: sp({
-        technical: 'Same Gemini 4 Argon prompt without the use-cache header: live inference, so you can compare latency and cost with the cache hit.',
+        technical: 'Same Gemini 4 Carbon prompt without the use-cache header: live inference, so you can compare latency and cost with the cache hit.',
         analysts: 'Asks without reusing earlier answers, to compare time and cost per analysis.',
         support: 'Asks without reusing earlier replies, to compare speed and cost per reply.',
       }),
@@ -538,7 +514,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       ...prev,
       ...overrides,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
+    handleExecute(example.prompt, effectiveSettings, { stateless: true });
   };
 
   const handleArmorStep = (step: 0 | 1 | 2, e?: React.MouseEvent) => {
@@ -562,7 +538,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       useCache: false,
       omitEmailHeader: false,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
+    handleExecute(example.prompt, effectiveSettings, { stateless: true });
   };
 
   const handleAutoRoutingStep = (step: 0 | 1 | 2, e?: React.MouseEvent) => {
@@ -583,13 +559,13 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       useCache: false,
       omitEmailHeader: false,
     }));
-    handleExecute(industryPrompt(example.id, example.prompt), effectiveSettings, { stateless: true });
+    handleExecute(example.prompt, effectiveSettings, { stateless: true });
   };
 
   const handleCacheStep = async (step: 0 | 1, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (loading || sequenceBusyRef.current) return;
-    // Opus is Engineering & IT only: other personas are switched, with a note.
+    // Gemini 4 Carbon is Engineering & IT only: other personas are switched, with a note.
     const cacheOverrides = {
       ...(personaSwitchFor(CACHE_DEMO_MODEL, sp({ technical: 'Semantic cache', analysts: 'Reuse past analysis', support: 'Reuse common replies' })) || {}),
       useCache: true,
@@ -613,8 +589,13 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
     try {
       for (const s of steps) {
         setCacheStep(s as 0 | 1);
-        // Stateless: prior chat turns would add Opus input cost to the seed call.
-        const res = await handleExecute(industryPrompt(CACHE_EXAMPLES[s].id, CACHE_EXAMPLES[s].prompt), effectiveSettings, { stateless: true });
+        // Stateless + bounded thinking/length on BOTH steps so Seed completes in ~12s (never 504)
+        // and Hit carries the identical systemInstruction (flow.sys_tag) for cache key matching.
+        const res = await handleExecute(
+          CACHE_EXAMPLES[s].prompt,
+          effectiveSettings,
+          CACHE_DEMO_REQUEST_OPTIONS,
+        );
         if (s === 0) {
           if (res?.success) cacheSeededAtRef.current = Date.now();
           else break; // no seed, so the hit step would just be another miss
@@ -674,7 +655,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
         if (s === 0) run.seqStartAt = sentAt;
         // Stateless + capped output so each step costs a predictable ~120 tokens and the
         // alert / 429 land on the documented steps (see TOKEN_LIMIT_EXAMPLES).
-        const res = await handleExecute(industryPrompt(TOKEN_LIMIT_EXAMPLES[s].id, TOKEN_LIMIT_EXAMPLES[s].prompt), effectiveSettings, {
+        const res = await handleExecute(TOKEN_LIMIT_EXAMPLES[s].prompt, effectiveSettings, {
           stateless: true,
           maxOutputTokens: TOKEN_DEMO_MAX_OUTPUT_TOKENS,
         });
@@ -824,34 +805,6 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
       window.removeEventListener('resize', onScroll);
     };
   }, [stepMenu]);
-
-  /*
-    Run whatever scenario the tour asked for, then immediately tell the parent it has
-    been consumed so the same request cannot re-fire on the next render.
-
-    Deliberately keyed on `tourAction` alone. The handlers it calls are redefined on
-    every render, so depending on them would re-run this effect - and therefore re-send
-    a real, billable gateway call - on every keystroke in the prompt box.
-  */
-  useEffect(() => {
-    if (!tourAction) return;
-    switch (tourAction) {
-      case 'auto-simple':
-        handleAutoRoutingStep(0);
-        break;
-      case 'auto-coding':
-        handleAutoRoutingStep(2);
-        break;
-      case 'cache-seed':
-        handleCacheStep(0);
-        break;
-      case 'cache-hit':
-        handleCacheStep(1);
-        break;
-    }
-    onTourActionHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tourAction]);
 
   const activeUser = getUserInfo(settings.activeUser);
   const ssoUser = settings.ssoUser || DEFAULT_SSO_USER;
@@ -1619,7 +1572,7 @@ export const ChatPlayground: React.FC<ChatPlaygroundProps> = ({
               <span>•</span>
               <span>{sp({ technical: 'SSO', business: 'Signed in' })}: <strong className="text-slate-700 font-semibold">{ssoUser.name}</strong> <span className="text-slate-400">({effectiveEmail})</span></span>
               <span>•</span>
-              <span>Persona: <strong className="text-slate-700 font-semibold">{customerTheme.industry !== 'generic' ? personaLabel(settings.activeUser) : activeUser.name}</strong></span>
+              <span>Persona: <strong className="text-slate-700 font-semibold">{activeUser.name}</strong></span>
               <span>•</span>
               <span>Model: <strong className="text-purple-600 font-semibold">{settings.model === 'auto' ? sp({ technical: 'auto (router picks)', business: 'Automatic' }) : settings.model}</strong></span>
               {settings.omitEmailHeader && (

@@ -85,7 +85,7 @@ test('LIVE: a chat turn drives a real tool call through the gateway', async (t) 
           // Deliberately phrased to avoid the word "guardrail": this template's
           // Model Armor prompt-injection filter matches on it (verified), and
           // the request would be blocked at the perimeter.
-          content: 'What is the token quota on the Customer Support and Sales for gemini-3.6-flash? One line.',
+          content: 'What is the token quota on the Customer Support and Sales for gemini-4-hydrogen? One line.',
         },
       ],
     },

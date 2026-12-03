@@ -151,6 +151,8 @@ def upsert_product(body: dict, overwrite: bool):
         call("POST", "/apiproducts", body)
         act(f"[CREATED] product {name}")
     elif overwrite:
+        if existing.get("space"):
+            body = {**body, "space": existing["space"]}
         call("PUT", f"/apiproducts/{q(name)}", body)
         act(f"[UPDATED] product {name}")
     else:

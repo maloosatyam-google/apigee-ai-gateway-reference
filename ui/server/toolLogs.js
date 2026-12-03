@@ -16,8 +16,6 @@ import { GCP_PROJECT_ID } from './deployConfig.js';
 
 const SERVER_LABELS = {
   mcp: 'Enterprise APIs',
-  'bigquery-mcp': 'BigQuery',
-  'servicenow-mcp': 'ServiceNow',
 };
 
 export const LOG_WINDOWS = { '24h': 24, '7d': 168, '30d': 720 };

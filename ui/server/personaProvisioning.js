@@ -7,13 +7,9 @@
  * app PUT, so that route can neither add nor remove a product.
  */
 import { ADMIN_PERSONA_PRODUCT, LEGACY_AI_PRODUCTS, PERSONA_PRODUCTS, PERSONAS } from './personas.js';
-import { INDUSTRY_ADMIN_PRODUCTS } from './industryAdminProducts.js';
 import { DEMO_ADMIN_EMAIL } from './deployConfig.js';
 
-/** The Agent Showcase baseline agent calls /passthrough/v1 with the admin key. */
-export const LLM_PASSTHROUGH_PRODUCT = 'LLM Passthrough';
-
-export const ADMIN_APP_PRODUCTS = [ADMIN_PERSONA_PRODUCT, PERSONAS[0].mcpProduct, LLM_PASSTHROUGH_PRODUCT, ...INDUSTRY_ADMIN_PRODUCTS];
+export const ADMIN_APP_PRODUCTS = [ADMIN_PERSONA_PRODUCT, PERSONAS[0].mcpProduct];
 
 /** Pure: what to add to / remove from a credential that has `existing` products. */
 export function planAdminAppProducts(existing = []) {

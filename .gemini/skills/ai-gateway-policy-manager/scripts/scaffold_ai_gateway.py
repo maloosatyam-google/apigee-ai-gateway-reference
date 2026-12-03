@@ -8,7 +8,7 @@ Options:
   --basepath /ai/v1
   --project PROJECT             GCP project hosting Vertex AI / Model Armor
   --model-location global       Vertex location for model calls
-  --default-model gemini-3.6-flash
+  --default-model gemini-4-hydrogen
   --armor-region REGION         enable Model Armor (SUP + SMR); needs templates below
   --prompt-template NAME        Model Armor template for prompts   (default apigee-sanitize-user-prompt)
   --response-template NAME      Model Armor template for responses (default apigee-sanitize-model-response)
@@ -38,7 +38,7 @@ def main():
     a.add_argument("--basepath", default="/ai/v1")
     a.add_argument("--project", required=True)
     a.add_argument("--model-location", default="global")
-    a.add_argument("--default-model", default="gemini-3.6-flash")
+    a.add_argument("--default-model", default="gemini-4-hydrogen")
     a.add_argument("--armor-region")
     a.add_argument("--prompt-template", default="apigee-sanitize-user-prompt")
     a.add_argument("--response-template", default="apigee-sanitize-model-response")

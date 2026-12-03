@@ -264,9 +264,9 @@ export const GUARDRAIL_CONTROLS: GuardrailControl[] = [
     title: 'Agent API Key Check',
     category: 'Security',
     summary:
-      'Parses the JSON-RPC 2.0 envelope, rejects non-MCP methods, and verifies the agent’s API key on tools/list and tools/call before anything else runs.',
+      'Parses the JSON-RPC 2.0 envelope and verifies the agent’s API key on tools/list and tools/call before anything else runs.',
     attachPoint: 'Proxy PreFlow',
-    onViolation: 'HTTP 401 unauthorized (bad key) / HTTP 400 (method not allowed)',
+    onViolation: 'HTTP 401 unauthorized (missing, invalid or revoked key)',
     configSource: 'Developer App credentials',
     icon: Key,
     policies: [
@@ -279,11 +279,6 @@ export const GUARDRAIL_CONTROLS: GuardrailControl[] = [
         name: 'PP-MCP',
         type: 'MCP Protocol Policy',
         purpose: 'Parses the incoming JSON-RPC 2.0 envelope (jsonrpc, id, method, params).',
-      },
-      {
-        name: 'RF-MethodNotAllowed',
-        type: 'RaiseFault',
-        purpose: 'Rejects JSON-RPC methods outside the MCP allowlist with HTTP 400 / -32601.',
       },
       {
         name: 'VA-VerifyAPIKey',

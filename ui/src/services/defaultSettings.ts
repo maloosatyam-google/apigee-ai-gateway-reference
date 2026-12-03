@@ -190,7 +190,7 @@ export const KEY_TIERS: Record<KeyTier, KeyTierInfo> = {
     id: 'admin',
     name: 'Engineering & IT Key',
     key: USERS.admin.apiKey,
-    description: 'Engineering & IT: every model (incl. Gemini 4 Argon, Gemini Pro) and all MCP tools',
+    description: 'Engineering & IT: every model (incl. Gemini 4 Carbon, Neon, Argon & Claude Opus) and all MCP tools',
     badge: 'Eng & IT',
   },
   sales: {
@@ -236,22 +236,21 @@ export const DEFAULT_SETTINGS: GatewaySettings = {
 
 export const AVAILABLE_MODELS = [
   { id: 'auto', name: 'Auto', tag: 'Intelligent Routing' },
-  // gemini-2.5-flash was retired ahead of its 2026-10-20 end of life and is entitled by no
-  // API Product. Its rate-card entry and analytics colour mapping are deliberately retained
-  // so historical traffic still costs and renders correctly.
+  // gemini-2.5-flash, gemini-3.6-flash, gemini-3.8-flash and gemini-3.1-pro-preview were retired
+  // and are entitled by no API Product. Their rate-card entries and analytics colour mappings are
+  // deliberately retained so historical traffic still costs and renders correctly.
   { id: 'gemini-3.5-flash-lite', name: 'gemini-3.5-flash-lite', tag: 'Flash Lite' },
-  { id: 'gemini-3.6-flash', name: 'gemini-3.6-flash', tag: 'Flash' },
-  // Newest Flash: $0.75/$3.75 per 1M tokens until 2026-12-31 ($1.50/$7.50 from 2027),
-  // cheaper than gemini-3.5-flash ($1.50/$9.00). Prices live in the rate card, not here.
-  { id: 'gemini-3.8-flash', name: 'gemini-3.8-flash', tag: 'Flash' },
-  { id: 'gemini-3.1-pro-preview', name: 'gemini-3.1-pro-preview', tag: 'Pro Preview' },
+  { id: 'gemini-4-hydrogen', name: 'gemini-4-hydrogen', tag: 'Gemini 4 Hydrogen' },
+  { id: 'gemini-4-neon', name: 'gemini-4-neon', tag: 'Gemini 4 Neon' },
+  { id: 'gemini-4-argon', name: 'gemini-4-argon', tag: 'Gemini 4 Argon' },
+  { id: 'gemini-4-carbon', name: 'gemini-4-carbon', tag: 'Gemini 4 Carbon' },
+  { id: 'claude-opus-5-5', name: 'claude-opus-5-5', tag: 'Claude Opus 5.5' },
   // Deliberately entitled by no API Product: a real, older-generation Vertex model the
   // organisation has not approved. Used by the "Restricted Model" scenario to demonstrate an
   // entitlement block: even an Engineering & IT key is rejected at VA-VerifyAPIKey (401
   // InvalidApiKeyForGivenResource) before any upstream call. Replaced gemini-3.1-ultra.
   { id: 'gemini-2.5-pro', name: 'gemini-2.5-pro', tag: 'Restricted (Not Entitled)' },
   { id: 'claude-haiku-5-5', name: 'claude-haiku-5-5', tag: 'Rate Limited (300 tok/min)' },
-  { id: 'gemini-4-argon', name: 'gemini-4-argon', tag: 'Gemini 4 Argon' },
 ];
 
 export const AUTO_ROUTING_EXAMPLES = [
@@ -263,7 +262,7 @@ export const AUTO_ROUTING_EXAMPLES = [
     // The router classifies on semantic complexity, not prompt length. This must
     // stay a trivial factual lookup: anything that asks for an explanation or a
     // list of considerations classifies as `general` and routes to
-    // gemini-3.6-flash instead. Verified `simple` 3/3 against prod.
+    // gemini-4-hydrogen instead. Verified `simple` 3/3 against prod.
     prompt: 'What does the acronym API stand for?',
     description: 'Trivial factual lookup routed to Gemini Flash Lite.',
     expectedModel: 'gemini-3.5-flash-lite',
@@ -273,12 +272,11 @@ export const AUTO_ROUTING_EXAMPLES = [
     id: 'auto-reasoning',
     title: 'Auto: Deep Reasoning',
     tag: 'Deep Reasoning',
-    // The word cap bounds Gemini Pro's answer (~1.5k output tokens) so the call returns in
-    // ~15 s instead of ~30 s. Verified on prod: 14.3 / 14.4 / 14.5 s, category
-    // `deep_reasoning` -> gemini-3.1-pro-preview every run.
+    // The word cap bounds Gemini 4 Argon's answer so the call returns quickly;
+    // category `deep_reasoning` -> gemini-4-argon on every persona.
     prompt: 'Evaluate the architectural trade-offs and benchmark performance between asynchronous event streaming versus synchronous gRPC microservices. Keep the final answer under 300 words.',
-    description: 'Deep reasoning: Gemini Pro on every persona (~15 s).',
-    expectedModel: 'gemini-3.1-pro-preview',
+    description: 'Deep reasoning: Gemini 4 Argon on every persona (~10 s).',
+    expectedModel: 'gemini-4-argon',
   },
   {
     step: 3,
@@ -286,15 +284,24 @@ export const AUTO_ROUTING_EXAMPLES = [
     title: 'Auto: Coding & Implementation',
     tag: 'Coding',
     prompt: 'Write a Python function to validate JWT tokens and decode user claims.',
-    description: 'Coding: Gemini 4 Argon for Engineering & IT, Gemini Pro for Analysts, Claude Haiku for Support & Sales.',
-    expectedModel: 'gemini-4-argon',
+    description: 'Coding: Gemini 4 Carbon for Engineering & IT, Gemini 4 Argon for Analysts, Claude Haiku for Support & Sales.',
+    expectedModel: 'gemini-4-carbon',
   },
 ];
 
-// Semantic-cache demo on Gemini 4 Argon (high-tier model, Engineering & IT only),
+// Semantic-cache demo on Gemini 4 Carbon (high-tier model, Engineering & IT only),
 // so the MISS is slow and costly and the HIT shows the saving clearly.
 // The paraphrase must stay above the 0.95 similarity threshold of SCL-SemanticCacheLookup.
-export const CACHE_DEMO_MODEL = 'gemini-4-argon';
+//
+// Bound thinking effort and answer length via request options (sent identically on both Seed and
+// Hit so ExtractPromptAndModel.js computes the exact same flow.sys_tag for flow.cacheKey). Without
+// this, uncapped Gemini 4 Carbon generates ~4,000+ tokens in 80-125 s, exceeding Apigee's 120 s
+// proxy/PSC timeout with HTTP 504; with thinkingLevel="LOW" + ~220-word guidance it finishes
+// cleanly (finishReason="STOP") in ~12 s vs ~1 s on the cache HIT.
+export const CACHE_DEMO_MODEL = 'gemini-4-carbon';
+export const CACHE_DEMO_SYSTEM_INSTRUCTION =
+  'Keep the walkthrough concise (under 220 words), using short bullet points per layer.';
+export const CACHE_DEMO_THINKING_LEVEL = 'LOW' as const;
 
 export const CACHE_EXAMPLES = [
   {
@@ -303,7 +310,7 @@ export const CACHE_EXAMPLES = [
     title: 'Semantic Cache (Seed Cache)',
     tag: 'Seed (Miss)',
     prompt: 'Design a zero-trust security architecture for a multi-region payments API on Kubernetes: mutual TLS between services, OAuth2 JWT validation at the edge, per-tenant token quotas, and DDoS mitigation. Walk through the architecture layer by layer, the failure modes, and the latency cost of each control.',
-    description: 'Live Gemini 4 Argon inference seeded into the vector cache.',
+    description: 'Live Gemini 4 Carbon inference seeded into the vector cache.',
   },
   {
     step: 2,
@@ -311,7 +318,7 @@ export const CACHE_EXAMPLES = [
     title: 'Semantic Cache (Instant Hit)',
     tag: 'Instant Hit ($0)',
     prompt: 'Walk me through a zero-trust security architecture for a multi-region payments API running on Kubernetes, covering mutual TLS between services, OAuth2 JWT validation at the edge, per-tenant token quotas and DDoS mitigation, layer by layer, with failure modes and the latency cost of each control.',
-    description: 'Paraphrased query served from cache in ~1 s ($0 cost, Argon skipped).',
+    description: 'Paraphrased query served from cache in ~1 s ($0 cost, Carbon skipped).',
   },
 ];
 
@@ -609,7 +616,7 @@ export const SCENARIO_PRESETS: (ScenarioPreset & BusinessCopy)[] = [
     prompt: CACHE_EXAMPLES[0].prompt,
     badgeText: 'Miss → Hit',
     badgeColor: 'emerald',
-    // Persona is resolved in ChatPlayground (personaForModel): Gemini 4 Argon is Engineering & IT only.
+    // Persona is resolved in ChatPlayground (personaForModel): Gemini 4 Carbon is Engineering & IT only.
     settingsOverride: { useCache: true, model: CACHE_DEMO_MODEL },
   },
   {
@@ -773,92 +780,6 @@ export const MCP_PRESET_SCENARIOS: (McpPresetScenario & BusinessCopy)[] = [
     arguments: { runForecastBody: { metric: 'revenue', horizonWeeks: 8 } },
     badgeText: 'Quota (429)',
     badgeColor: 'amber',
-  },
-  {
-    id: 'servicenow-list-incidents',
-    title: 'List Active Incidents',
-    toolName: 'listIncidents',
-    category: 'ServiceNow ITSM',
-    description: 'Queries ServiceNow ITSM for active critical incident tickets',
-    businessTitle: 'List critical incidents',
-    businessDescription: 'Shows open critical incidents from ServiceNow.',
-    lines: { title: { technical: 'Query P1 incidents', analysts: 'List critical incidents', support: 'Check open outages' } },
-    arguments: { priority: '1 - Critical' },
-    badgeText: 'Incidents',
-    badgeColor: 'blue',
-  },
-  {
-    id: 'servicenow-create-incident',
-    title: 'Create Critical Incident',
-    toolName: 'createIncident',
-    category: 'ServiceNow ITSM',
-    description: 'Reports an automated P1 outage incident into ServiceNow ITSM',
-    businessTitle: 'Report a critical incident',
-    businessDescription: 'Logs a P1 outage ticket in ServiceNow.',
-    lines: { title: { technical: 'Create P1 with nested body', analysts: 'Log a critical incident', support: 'Report a customer outage' } },
-    arguments: {
-      IncidentCreateRequest: {
-        caller_id: 'it.admin@example.com',
-        category: 'Cloud Infrastructure',
-        priority: '1 - Critical',
-        urgency: '1 - High',
-        short_description: 'Production database latency elevated in us-central1',
-        description: 'Connection pool saturation detected on PostgreSQL primary cluster.',
-      },
-    },
-    badgeText: 'New Ticket',
-    badgeColor: 'emerald',
-  },
-  {
-    id: 'servicenow-resolve-incident',
-    title: 'Resolve Incident Ticket',
-    toolName: 'updateIncident',
-    category: 'ServiceNow ITSM',
-    description: 'Resolves incident INC0010001 with root cause commentary and resolution notes',
-    businessTitle: 'Resolve an incident',
-    businessDescription: 'Closes incident INC0010001 with the root cause and fix notes.',
-    lines: { title: { technical: 'Update incident to Resolved', analysts: 'Resolve an incident', support: 'Close an incident' } },
-    arguments: {
-      incidentId: 'INC0010001',
-      IncidentUpdateRequest: {
-        state: 'Resolved',
-        close_notes: 'Read replica pool expanded. Connection latency stabilized to baseline.',
-        work_notes: 'Remediation verified by automated health checker.',
-      },
-    },
-    badgeText: 'Resolve Ticket',
-    badgeColor: 'purple',
-  },
-  {
-    id: 'bigquery-list-datasets',
-    title: 'List BigQuery Datasets',
-    toolName: 'list_dataset_ids',
-    category: 'BigQuery Analytics',
-    description: 'Discovers all BigQuery datasets provisioned in the configured GCP project',
-    businessTitle: 'List data sets',
-    businessDescription: 'Shows the BigQuery data sets available in this project.',
-    lines: { title: { technical: 'List BigQuery datasets', analysts: 'Find data sets to analyse', support: 'List data sets' } },
-    businessBadgeText: 'Data sets',
-    arguments: { projectId: GCP_PROJECT_ID },
-    badgeText: 'BigQuery',
-    badgeColor: 'cyan',
-  },
-  {
-    id: 'bigquery-sql-query',
-    title: 'Execute Readonly Analytics SQL',
-    toolName: 'execute_sql_readonly',
-    category: 'BigQuery Analytics',
-    description: 'Executes readonly SQL query via BigQuery MCP on Google Cloud',
-    businessTitle: 'Run a read-only data query',
-    businessDescription: 'Runs a read-only query against BigQuery. Nothing is changed.',
-    lines: { title: { technical: 'Read-only SQL query', analysts: 'Run a read-only query', support: 'Look up data (read-only)' } },
-    businessBadgeText: 'Data query',
-    arguments: {
-      projectId: GCP_PROJECT_ID,
-      query: "SELECT 1 as id, 'Apigee AI Gateway MCP Governance' as capability",
-    },
-    badgeText: 'BigQuery SQL',
-    badgeColor: 'emerald',
   },
 ];
 

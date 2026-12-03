@@ -36,32 +36,32 @@ const autoRoutingExecutable = autoRoutingCode
  */
 const PRODUCT_ROUTING = {
   "Engineering and IT": {
-    coding: "gemini-4-argon",
-    deep_reasoning: "gemini-3.1-pro-preview",
+    coding: "gemini-4-carbon",
+    deep_reasoning: "gemini-4-argon",
     simple: "gemini-3.5-flash-lite",
-    general: "gemini-3.6-flash",
+    general: "gemini-4-hydrogen",
   },
   "Analysts and Knowledge Workers": {
-    coding: "gemini-3.1-pro-preview",
-    deep_reasoning: "gemini-3.1-pro-preview",
+    coding: "gemini-4-argon",
+    deep_reasoning: "gemini-4-argon",
     simple: "gemini-3.5-flash-lite",
-    general: "gemini-3.6-flash",
+    general: "gemini-4-hydrogen",
   },
   "Customer Support and Sales": {
     coding: "claude-haiku-5-5",
-    deep_reasoning: "gemini-3.1-pro-preview",
+    deep_reasoning: "gemini-4-argon",
     simple: "gemini-3.5-flash-lite",
-    general: "gemini-3.6-flash",
+    general: "gemini-4-hydrogen",
   },
 };
 
 /**
  * Routing targets a product reaches only through /auto, without a direct operation for the model.
- * Support & Sales keeps fast, low-cost models for direct calls and uses Pro on /auto only for
+ * Support & Sales keeps fast, low-cost models for direct calls and uses Argon on /auto only for
  * deep-reasoning questions.
  */
 const AUTO_ONLY_TARGETS = {
-  "Customer Support and Sales": { deep_reasoning: "gemini-3.1-pro-preview" },
+  "Customer Support and Sales": { deep_reasoning: "gemini-4-argon" },
 };
 
 /** Product JSON file for each persona product. */
@@ -183,10 +183,10 @@ function runPrepRouter(userPrompt) {
 describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
   describe("1. Router category -> product attribute resolution (Engineering and IT)", () => {
     const cases = [
-      ["coding", "gemini-4-argon", "google"],
-      ["deep_reasoning", "gemini-3.1-pro-preview", "google"],
+      ["coding", "gemini-4-carbon", "google"],
+      ["deep_reasoning", "gemini-4-argon", "google"],
       ["simple", "gemini-3.5-flash-lite", "google"],
-      ["general", "gemini-3.6-flash", "google"],
+      ["general", "gemini-4-hydrogen", "google"],
     ];
 
     for (const [category, expectedModel, expectedProvider] of cases) {
@@ -222,30 +222,30 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
     // This is the whole point of moving the model map onto the API product: the routing
     // decision is one classification, and entitlement is applied by the product. If these
     // two ever return the same model for `coding`, the tier cap has stopped working.
-    it("routes coding to Argon / Pro / Haiku depending on the persona product", () => {
+    it("routes coding to Carbon / Argon / Haiku depending on the persona product", () => {
       const run = (product) =>
         runAutoRouting({ routerContent: routerResponse('{"category": "coding"}'), product });
       const eng = run("Engineering and IT");
       const analysts = run("Analysts and Knowledge Workers");
       const support = run("Customer Support and Sales");
 
-      assert.strictEqual(eng.targetModel, "gemini-4-argon");
+      assert.strictEqual(eng.targetModel, "gemini-4-carbon");
       assert.strictEqual(eng.targetProvider, "google");
-      assert.strictEqual(analysts.targetModel, "gemini-3.1-pro-preview");
+      assert.strictEqual(analysts.targetModel, "gemini-4-argon");
       assert.strictEqual(analysts.targetProvider, "google");
       assert.strictEqual(support.targetModel, "claude-haiku-5-5");
       assert.strictEqual(support.targetProvider, "anthropic");
     });
 
-    it("never routes Customer Support & Sales to Argon, and to Pro only for deep reasoning; never Analysts to Claude", () => {
+    it("never routes Customer Support & Sales to Carbon, and to Argon only for deep reasoning; never Analysts to Claude", () => {
       for (const category of ["coding", "deep_reasoning", "simple", "general"]) {
         const support = runAutoRouting({
           routerContent: routerResponse(JSON.stringify({ category })),
           product: "Customer Support and Sales",
         });
-        assert.notStrictEqual(support.targetModel, "gemini-4-argon");
-        // Pro only where the question needs it (Agent Showcase scenario 8); fast models otherwise.
-        if (category !== "deep_reasoning") assert.notStrictEqual(support.targetModel, "gemini-3.1-pro-preview");
+        assert.notStrictEqual(support.targetModel, "gemini-4-carbon");
+        // Argon only where the question needs it (Agent Showcase scenario 8); fast models otherwise.
+        if (category !== "deep_reasoning") assert.notStrictEqual(support.targetModel, "gemini-4-argon");
 
         const analysts = runAutoRouting({
           routerContent: routerResponse(JSON.stringify({ category })),
@@ -262,7 +262,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         routerContent: routerResponse('{\n  "category": "deep_reasoning"\n}'),
       });
       assert.strictEqual(res.routerCategory, "deep_reasoning");
-      assert.strictEqual(res.targetModel, "gemini-3.1-pro-preview");
+      assert.strictEqual(res.targetModel, "gemini-4-argon");
     });
 
     it("strips ```json fences before parsing", () => {
@@ -270,7 +270,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         routerContent: routerResponse('```json\n{"category": "coding"}\n```'),
       });
       assert.strictEqual(res.routerCategory, "coding");
-      assert.strictEqual(res.targetModel, "gemini-4-argon");
+      assert.strictEqual(res.targetModel, "gemini-4-carbon");
     });
 
     it("recovers the category by regex when the body is not valid JSON", () => {
@@ -288,7 +288,7 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
         routerContent: routerResponse('{"category": "  CODING  "}'),
       });
       assert.strictEqual(res.routerCategory, "coding");
-      assert.strictEqual(res.targetModel, "gemini-4-argon");
+      assert.strictEqual(res.targetModel, "gemini-4-carbon");
     });
   });
 
@@ -305,26 +305,26 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
       ["candidate carried no recognisable category", routerResponse('{"label":"coding"}')],
     ];
 
-    for (const [label, content] of degraded) {
-      it(`falls back to routing.model.general when the ${label}`, () => {
-        const res = runAutoRouting({ routerContent: content, product: "Engineering and IT" });
-        assert.strictEqual(res.routerCategory, null, "category must stay unresolved");
-        assert.strictEqual(res.targetModel, "gemini-3.6-flash");
-        assert.strictEqual(res.targetProvider, "google");
-        assert.strictEqual(res.autoRouted, "true");
-      });
-    }
+      for (const [label, content] of degraded) {
+        it(`falls back to routing.model.general when the ${label}`, () => {
+          const res = runAutoRouting({ routerContent: content, product: "Engineering and IT" });
+          assert.strictEqual(res.routerCategory, null, "category must stay unresolved");
+          assert.strictEqual(res.targetModel, "gemini-4-hydrogen");
+          assert.strictEqual(res.targetProvider, "google");
+          assert.strictEqual(res.autoRouted, "true");
+        });
+      }
 
-    it("falls back to general when the router invents a category the product does not map", () => {
-      // The responseSchema enum makes this unlikely, not impossible. An unmapped category
-      // must degrade to the product's general model, not to null.
-      const res = runAutoRouting({
-        routerContent: routerResponse('{"category": "translation"}'),
-        product: "Engineering and IT",
+      it("falls back to general when the router invents a category the product does not map", () => {
+        // The responseSchema enum makes this unlikely, not impossible. An unmapped category
+        // must degrade to the product's general model, not to null.
+        const res = runAutoRouting({
+          routerContent: routerResponse('{"category": "translation"}'),
+          product: "Engineering and IT",
+        });
+        assert.strictEqual(res.routerCategory, "translation");
+        assert.strictEqual(res.targetModel, "gemini-4-hydrogen");
       });
-      assert.strictEqual(res.routerCategory, "translation");
-      assert.strictEqual(res.targetModel, "gemini-3.6-flash");
-    });
   });
 
   describe("5. No hardcoded model map survives in the policy", () => {
@@ -355,6 +355,8 @@ describe("AutoRouting.js - LLM Router Model Unit Test Suite", () => {
       // context (the header names the JEV classifier) -- a guard that fires on its
       // own documentation just gets disabled.
       for (const literal of [
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
         "gemini-4-argon",
         "claude-opus-5-5",
         "gemini-3.1-pro-preview",
@@ -501,7 +503,7 @@ describe("AutoRouting.js - Decisions API response edge cases", () => {
       product: "Engineering and IT",
     });
     assert.strictEqual(res.routerCategory, "coding");
-    assert.strictEqual(res.targetModel, "gemini-4-argon");
+    assert.strictEqual(res.targetModel, "gemini-4-carbon");
     assert.strictEqual(res.routerEngine, "custom-router-v1");
   });
 
@@ -517,14 +519,14 @@ describe("AutoRouting.js - Decisions API response edge cases", () => {
       routerContent: JSON.stringify({ answers: { category: { type: "choice" } } }),
     });
     assert.strictEqual(res.routerCategory, null);
-    assert.strictEqual(res.targetModel, "gemini-3.6-flash");
+    assert.strictEqual(res.targetModel, "gemini-4-hydrogen");
     assert.strictEqual(res.autoRouted, "true");
   });
 
   it("falls back to routing.model.general on an upstream 403/400 error body", () => {
     const res = runAutoRouting({ routerContent: '{"error":{"code":403,"message":"PERMISSION_DENIED"}}' });
     assert.strictEqual(res.routerCategory, null);
-    assert.strictEqual(res.targetModel, "gemini-3.6-flash");
+    assert.strictEqual(res.targetModel, "gemini-4-hydrogen");
   });
 });
 

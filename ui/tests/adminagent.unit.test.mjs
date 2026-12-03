@@ -1253,7 +1253,7 @@ test('the agent runs on gemini-3.5-flash-lite and downgrades only on an entitlem
   // Chosen by benchmark: ~2.2s tool turns, 3/3 tool calls, no thinking tokens.
   // The previous pick (gemini-3.8-flash) started returning 504s at the gateway.
   assert.equal(AGENT_MODEL, 'gemini-3.5-flash-lite');
-  assert.equal(AGENT_FALLBACK_MODEL, 'gemini-3.6-flash');
+  assert.equal(AGENT_FALLBACK_MODEL, 'gemini-4-hydrogen');
 
   const seen = [];
   const { service } = makeHarness({

@@ -8,13 +8,12 @@ description: "Git conventions, CI/CD pipeline standards, and validation workflow
 ## 1. Directory Structure Rules
 - Apigee proxies must always be kept under `apigee/proxies/<proxy-name>/apiproxy/`.
 - Shared flows must be placed under `apigee/sharedflows/<flow-name>/sharedflowbundle/`.
-- Python agent code resides under `agents/app/`.
 
 ## 2. Automated Quality Gates
 Before packaging or deploying:
-1. **Proxy Bundle Linting**: Validate XML well-formedness and policy references using `python apigee/scripts/validate_bundle.py <proxy-name>`.
-2. **Python Linting & Tests**: Ensure all ADK endpoints pass unit tests (`pytest agents/tests`).
-3. **Frontend Type Checking**: Ensure TypeScript compiles cleanly (`cd ui && npm run build`).
+1. **Proxy Bundle Linting**: Validate XML well-formedness and policy references using `python3 apigee/scripts/validate_bundle.py <proxy-name>`.
+2. **Backend Service Tests**: Ensure REST backend tests pass (`node --test services/tests/services.test.js`).
+3. **Frontend Type Checking & Tests**: Ensure TypeScript compiles cleanly and offline tests pass (`cd ui && npm test && npm run build`).
 
 ## 3. Branching & Environment Strategy
 - **Dedicated Branches**: Work on a feature branch (`git checkout -b <branch-name>`) and run the validation gates before merging to `main`.

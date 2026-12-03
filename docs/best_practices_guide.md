@@ -2,7 +2,7 @@
 
 ## 1. Rule Organization
 - **Hierarchical Scoping**: Place repository-wide rules in [`GEMINI.md`](../GEMINI.md) and [`AGENTS.md`](../AGENTS.md).
-- **Contextual Triggers**: Use YAML frontmatter `trigger: glob` to only inject rules when relevant files are being edited (e.g., [apigee_proxy_standards.md](../.gemini/rules/apigee_proxy_standards.md) for XML/Apigee files, [adk_python_standards.md](../.gemini/rules/adk_python_standards.md) for Python code).
+- **Contextual Triggers**: Use YAML frontmatter `trigger: glob` to only inject rules when relevant files are being edited (e.g., [apigee_proxy_standards.md](../.gemini/rules/apigee_proxy_standards.md) for XML/Apigee files, [ui_development_rules.md](../.gemini/rules/ui_development_rules.md) for frontend/Node UI code).
 
 ## 2. Progressive Disclosure in Skills
 - Keep top-level [`SKILL.md`](../.gemini/skills/apigee-proxy-builder/SKILL.md) concise.
@@ -12,7 +12,6 @@
 ## 3. Subagent Specialization
 - Delegate tasks to specialized subagents:
   - **Apigee Architect**: For XML policies, flow logic, and fault rules.
-  - **ADK Engineer**: For Python orchestration, tool schema definitions, and FastAPI endpoints.
   - **Gateway Tester**: For executing test suites, load tests, and verifying telemetry.
 
 ## 4. Verification Before Declaration

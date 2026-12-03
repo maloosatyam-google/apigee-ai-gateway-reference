@@ -32,7 +32,7 @@ try {
       context.getVariable("flow.responseModelVersion") ||
       context.getVariable("flow.target_model") ||
       context.getVariable("flow.model") ||
-      "gemini-3.6-flash"
+      "gemini-4-hydrogen"
     );
 
     var lines = String(rawContent).split(/\r?\n/);
@@ -342,7 +342,7 @@ try {
       context.setVariable("flow.stream_tokens_counted", "true");
 
       // Compute cost from the ai-model-rates KVM (loaded into flow.model_rates_json)
-      var model = context.getVariable("flow.target_model") || context.getVariable("flow.model") || "gemini-3.6-flash";
+      var model = context.getVariable("flow.target_model") || context.getVariable("flow.model") || "gemini-4-hydrogen";
       var modelNormalized = String(model).toLowerCase().trim();
       var inputRate = null;
       var outputRate = null;
@@ -363,11 +363,11 @@ try {
           var found = pick(modelNormalized) || (modelNormalized.indexOf("@") !== -1 && pick(modelNormalized.split("@")[0]));
           if (!found) {
             var prefixes = [
-              "gemini-4-argon",
+              "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon",
               "gemini-3.5-flash-lite", "gemini-3.6-flash",
               "gemini-3.8-flash",
               "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash",
-              "claude-opus-5-5", "claude-haiku-5-5",
+              "claude-opus-5-5", "claude-sonnet-5", "claude-opus-5", "claude-haiku-5-5",
               "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.5-flash",
               "claude-opus-4-5", "claude-haiku-4-5",
               "claude-opus"

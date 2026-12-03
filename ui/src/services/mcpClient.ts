@@ -1,55 +1,16 @@
 import { GatewaySettings, McpTool, McpRpcRequest, McpRpcResponse, McpTelemetry } from '../types';
 import { getEnvironment, getUserInfo, DEFAULT_SSO_USER } from './defaultSettings';
-import { industryMcpEndpoint, personaKeyForUser, simulateGateway, toolNamesForPersona, type IndustryPack } from '../utils/industryPacks';
-import { APIGEE_BASE_PROD, APIGEE_BASE_DEV } from '../config/deployment.js';
 
 /**
- * Dev only: when set (e.g. http://localhost:8091), industry pack calls go to a local
- * industry-apis instead of Apigee, so there are no gateway checks (no limit, persona filter
- * or quota). The MCP tab says so. Unset in production builds.
- */
-export const INDUSTRY_APIS_LOCAL: string = (import.meta as any).env?.VITE_INDUSTRY_APIS_LOCAL || '';
-
-/** Local preview: tools/call timestamps per persona + tool, for the simulated quota. */
-const localCallLog = new Map<string, number[]>();
-const localPreview = (pack?: IndustryPack | null): pack is IndustryPack => Boolean(pack && INDUSTRY_APIS_LOCAL);
-
-const BIGQUERY_MCP_TOOLS = new Set([
-  'list_dataset_ids',
-  'get_dataset_info',
-  'list_table_ids',
-  'get_table_info',
-  'execute_sql_readonly',
-  'execute_sql',
-  'get_query_results',
-  'cancel_job',
-]);
-
-const SERVICENOW_MCP_TOOLS = new Set([
-  'listIncidents',
-  'getIncident',
-  'createIncident',
-  'updateIncident',
-]);
-
-/**
- * Resolves the target MCP endpoint for the current environment and optional tool name.
+ * Resolves the target MCP endpoint for the current environment.
  */
 export function resolveMcpEndpoint(
   settings: GatewaySettings,
-  toolName?: string,
-  industryPack?: IndustryPack | null
+  _toolName?: string
 ): {
   requestUrl: string;
   displayEndpoint: string;
 } {
-  // The active theme's industry has a pack: its own MCP proxy (/<id>/mcp) serves every tool.
-  if (industryPack && settings.environment !== 'custom') {
-    const { requestUrl, displayEndpoint } = industryMcpEndpoint(
-      industryPack, getEnvironment(settings.environment).id, INDUSTRY_APIS_LOCAL);
-    return { requestUrl, displayEndpoint };
-  }
-
   if (settings.environment === 'custom' && settings.customBaseUrl) {
     const clean = settings.customBaseUrl.replace(/\/+$/, '');
     const url = clean.endsWith('/mcp') ? clean : `${clean}/mcp`;
@@ -57,25 +18,6 @@ export function resolveMcpEndpoint(
   }
 
   const envInfo = getEnvironment(settings.environment);
-  const isDev = envInfo.id === 'dev';
-  const host = isDev
-    ? APIGEE_BASE_DEV
-    : APIGEE_BASE_PROD;
-
-  if (toolName && BIGQUERY_MCP_TOOLS.has(toolName)) {
-    return {
-      requestUrl: isDev ? '/api/bigquery-mcp-dev' : '/api/bigquery-mcp-prod',
-      displayEndpoint: `${host}/bigquery/mcp`,
-    };
-  }
-
-  if (toolName && SERVICENOW_MCP_TOOLS.has(toolName)) {
-    return {
-      requestUrl: isDev ? '/api/servicenow-mcp-dev' : '/api/servicenow-mcp-prod',
-      displayEndpoint: `${host}/servicenow/mcp`,
-    };
-  }
-
   return {
     requestUrl: envInfo.mcpProxyPath,
     displayEndpoint: envInfo.mcpUpstreamUrl,
@@ -139,11 +81,11 @@ function extractResponseHeaders(res: Response): Record<string, string> {
 /**
  * Discovers available tools from Apigee native MCP proxy via JSON-RPC tools/list.
  */
-export async function listMcpTools(settings: GatewaySettings, industryPack?: IndustryPack | null): Promise<{
+export async function listMcpTools(settings: GatewaySettings): Promise<{
   tools: McpTool[];
   telemetry: McpTelemetry;
 }> {
-  const { requestUrl, displayEndpoint } = resolveMcpEndpoint(settings, undefined, industryPack);
+  const { requestUrl, displayEndpoint } = resolveMcpEndpoint(settings);
   const headersSent = buildMcpHeaders(settings);
 
   const rpcRequest: McpRpcRequest = {
@@ -179,14 +121,7 @@ export async function listMcpTools(settings: GatewaySettings, industryPack?: Ind
       rawResponse = { text };
     }
 
-    let tools: McpTool[] = rawResponse?.result?.tools || [];
-    if (localPreview(industryPack) && rawResponse?.result?.tools) {
-      // No Apigee locally: apply the persona's product filter the proxy would apply.
-      const allowed = toolNamesForPersona(industryPack, personaKeyForUser(settings.activeUser));
-      tools = tools.filter((t) => allowed.includes(t.name));
-      rawResponse = { ...rawResponse, result: { ...rawResponse.result, tools } };
-      headersReceived['x-local-preview'] = 'persona filter simulated (Apigee applies it after deploy)';
-    }
+    const tools: McpTool[] = rawResponse?.result?.tools || [];
 
     const telemetry: McpTelemetry = {
       status,
@@ -254,13 +189,12 @@ export async function listMcpTools(settings: GatewaySettings, industryPack?: Ind
 export async function callMcpTool(
   settings: GatewaySettings,
   toolName: string,
-  args: Record<string, any>,
-  industryPack?: IndustryPack | null
+  args: Record<string, any>
 ): Promise<{
   result: any;
   telemetry: McpTelemetry;
 }> {
-  const { requestUrl, displayEndpoint } = resolveMcpEndpoint(settings, toolName, industryPack);
+  const { requestUrl, displayEndpoint } = resolveMcpEndpoint(settings, toolName);
   const headersSent = buildMcpHeaders(settings);
 
   const rpcRequest: McpRpcRequest = {
@@ -280,37 +214,16 @@ export async function callMcpTool(
   let rawResponse: any = null;
 
   try {
-    // Local preview: decide what the pack's Apigee proxy would do before calling the backend.
-    const simulated = localPreview(industryPack)
-      ? (() => {
-          const persona = personaKeyForUser(settings.activeUser);
-          const key = `${persona}:${toolName}`;
-          const recent = localCallLog.get(key) || [];
-          const fault = simulateGateway(industryPack, persona, toolName, args, recent);
-          if (!fault) localCallLog.set(key, [...recent.filter((t) => Date.now() - t < 60_000), Date.now()]);
-          return fault;
-        })()
-      : null;
-    const res = simulated
-      ? new Response(JSON.stringify(simulated.status === 403 ? { ...simulated.body, id: rpcRequest.id } : simulated.body), {
-          status: simulated.status,
-          statusText: { 401: 'Unauthorized', 403: 'Forbidden', 429: 'Too Many Requests' }[simulated.status],
-          headers: {
-            'content-type': 'application/json',
-            ...(simulated.limitCode ? { 'x-gateway-limit': simulated.limitCode } : {}),
-          },
-        })
-      : await fetch(requestUrl, {
-          method: 'POST',
-          headers: headersSent,
-          body: JSON.stringify(rpcRequest),
-        });
+    const res = await fetch(requestUrl, {
+      method: 'POST',
+      headers: headersSent,
+      body: JSON.stringify(rpcRequest),
+    });
 
     const latencyMs = Math.round(performance.now() - startTime);
     status = res.status;
     statusText = res.statusText;
     headersReceived = extractResponseHeaders(res);
-    if (simulated) headersReceived['x-local-preview'] = 'gateway decision simulated (Apigee enforces it after deploy)';
 
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {

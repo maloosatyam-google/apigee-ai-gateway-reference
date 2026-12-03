@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId, useRef } from 'react';
 import {
   Coins,
   Wallet,
@@ -33,6 +33,8 @@ import {
   GitCompare,
   GitPullRequest,
   Lock,
+  Wrench,
+  Server,
 } from 'lucide-react';
 import {
   fetchModelRates,
@@ -48,6 +50,9 @@ import {
   fetchAiProducts,
   updateAiProduct,
   resetAiProduct,
+  fetchMcpProducts,
+  updateMcpProduct,
+  resetMcpProduct,
 } from '../services/api';
 import {
   RateCardDictionary,
@@ -61,7 +66,18 @@ import {
 import { DEFAULT_SSO_USER } from '../services/defaultSettings';
 import { GoogleLogo, AnthropicLogo } from './ProviderLogos';
 import { PERSONAS } from '../utils/personas';
-import { displayPersona } from '../utils/customerTheme';
+import {
+  CATALOG_MCP_TOOLS,
+  mcpServerMeta,
+  catalogMcpToolsForPack,
+  extractConfiguredMcpTools,
+  extractMcpDiscoveryServers,
+  addToolToMcpProductDraft,
+  removeToolFromMcpProductDraft,
+  updateMcpToolQuotaDraft,
+  toggleMcpDiscoveryDraft,
+  updateMcpDiscoveryQuotaDraft,
+} from '../utils/mcpCatalog';
 import { roleCan, roleCanSeeTab, roleCanSeeSection } from '../utils/adminRoles';
 import type { AdminCapability, AdminRole } from '../utils/adminRoles';
 import { RoleGate, RoleNoticeModal } from './AdminRoleGate';
@@ -77,12 +93,11 @@ import {
   type AttributionSortColumn,
   type SortDirection,
 } from '../utils/monetizationSort';
-import ModelWatchAlert from './ModelWatchAlert';
 
 // Provider logo/mark component replacing raw GOOG/ANTH text badges
 /** Friendly persona label for a persona API product name. */
 const personaByProduct = (product: string) =>
-  (() => { const p = PERSONAS.find((x) => x.product === product); return p ? displayPersona(p).label : product; })();
+  (() => { const p = PERSONAS.find((x) => x.product === product); return p ? p.label : product; })();
 
 const ModelProviderIcon = ({ model }: { model: string }) => {
   if (model === 'auto') {
@@ -113,17 +128,19 @@ const ModelProviderIcon = ({ model }: { model: string }) => {
   );
 };
 
-const CATALOG_MODELS = [
-  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', provider: 'google', desc: 'Ultra-low latency, cost-effective' },
-  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', provider: 'google', desc: 'Flagship fast multimodal reasoning' },
-  { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', provider: 'google', desc: 'Frontier reasoning & advanced coding' },
-  { id: 'gemini-4-argon', name: 'Gemini 4 Argon', provider: 'google', desc: 'Google flagship Gemini 4 coding & reasoning model' },
-  { id: 'claude-haiku-5-5', name: 'Claude 5.5 Haiku', provider: 'anthropic', desc: 'Lightweight Anthropic model (300 tpm token-quota demo: 3 calls, then 429)' },
-  { id: 'claude-opus-5-5', name: 'Claude 5.5 Opus', provider: 'anthropic', desc: 'Anthropic flagship reasoning model' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', provider: 'google', desc: 'Next-gen flash model' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', provider: 'google', desc: 'Stable legacy flash model' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', provider: 'google', desc: 'Stable legacy pro model' },
+export const CATALOG_MODELS = [
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', provider: 'google', desc: 'Ultra-low latency, cost-effective ($0.30 / $2.50 per 1M tokens)' },
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: 'google', desc: 'Gemini 4 fast multimodal reasoning & tool calling ($1.50 / $7.50 per 1M tokens)' },
+  { id: 'gemini-4-neon', name: 'Gemini 4 Neon', provider: 'google', desc: 'Gemini 4 frontier multimodal & knowledge model ($3 / $15 per 1M tokens)' },
+  { id: 'gemini-4-argon', name: 'Gemini 4 Argon', provider: 'google', desc: 'Gemini 4 efficient frontier reasoning model ($2 / $10 per 1M tokens)' },
+  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', provider: 'google', desc: 'Google strongest Gemini 4 coding & reasoning model ($2 / $10 per 1M tokens)' },
+  { id: 'claude-haiku-5-5', name: 'Claude 5.5 Haiku', provider: 'anthropic', desc: 'Lightweight Anthropic model ($0.10 / $0.50 per 1M tokens; 300 tpm token-quota demo)' },
+  { id: 'claude-sonnet-5', name: 'Claude 5 Sonnet', provider: 'anthropic', desc: 'Anthropic balanced coding & reasoning model ($2 / $10 per 1M tokens)' },
+  { id: 'claude-opus-5-5', name: 'Claude 5.5 Opus', provider: 'anthropic', desc: 'Anthropic flagship reasoning model ($4 / $20 per 1M tokens)' },
+  { id: 'claude-opus-5', name: 'Claude 5 Opus', provider: 'anthropic', desc: 'Anthropic high-depth frontier model ($5 / $25 per 1M tokens)' },
 ];
+
+export { CATALOG_MCP_TOOLS };
 
 interface MonetizationManagerProps {
   currentEnv?: 'dev' | 'prod';
@@ -135,7 +152,7 @@ interface MonetizationManagerProps {
   onAdminRoleChange?: (role: AdminRole) => void;
 }
 
-type MonetizationSubTab = 'products' | 'wallets' | 'rate-cards' | 'rate-plans' | 'policies';
+type MonetizationSubTab = 'products' | 'mcp-products' | 'wallets' | 'rate-cards' | 'rate-plans' | 'policies';
 
 export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
   currentEnv = 'prod',
@@ -165,7 +182,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<MonetizationSubTab>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('subtab') as MonetizationSubTab;
-      if (p && ['products', 'wallets', 'rate-cards', 'rate-plans', 'policies'].includes(p)) {
+      if (p && ['products', 'mcp-products', 'wallets', 'rate-cards', 'rate-plans', 'policies'].includes(p)) {
         return p;
       }
     }
@@ -230,7 +247,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
   */
   useEffect(() => {
     if (!roleCanSeeTab(adminRole, activeSubTab)) {
-      const first = (['products', 'wallets', 'rate-cards', 'rate-plans', 'policies'] as const).find((t) => roleCanSeeTab(adminRole, t));
+      const first = (['products', 'mcp-products', 'wallets', 'rate-cards', 'rate-plans', 'policies'] as const).find((t) => roleCanSeeTab(adminRole, t));
       if (first) setActiveSubTab(first);
     }
     if (!roleCanSeeSection(adminRole, productConfigSection)) {
@@ -484,6 +501,266 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
   };
 
   // -------------------------------------------------------------
+  // 0b. MCP Products & Tool Entitlements State
+  // -------------------------------------------------------------
+  const mcpControlUid = useId();
+  const mcpTierEntries = useMemo(
+    () => PERSONAS.map((p) => ({ persona: p, mcpProductName: p.mcpProduct })),
+    [],
+  );
+  const personaByMcpProduct = (mcpProductName: string) => {
+    const hit = mcpTierEntries.find((e) => e.mcpProductName === mcpProductName);
+    return hit ? hit.persona.label : mcpProductName;
+  };
+
+  const [mcpProducts, setMcpProducts] = useState<ApiProduct[]>([]);
+  const [, setMcpProductDefaults] = useState<Record<string, ApiProduct>>({});
+  const [editedMcpProducts, setEditedMcpProducts] = useState<Record<string, ApiProduct>>({});
+  const [selectedMcpPersonaIdx, setSelectedMcpPersonaIdx] = useState<number>(0);
+  const selectedMcpProductName =
+    mcpTierEntries[selectedMcpPersonaIdx]?.mcpProductName || mcpTierEntries[0].mcpProductName;
+  const [mcpProductsLoading, setMcpProductsLoading] = useState(false);
+  const [mcpProductSaving, setMcpProductSaving] = useState(false);
+  const [mcpProductResetting, setMcpProductResetting] = useState(false);
+  const [showMcpProductResetModal, setShowMcpProductResetModal] = useState(false);
+  const [selectedMcpServer, setSelectedMcpServer] = useState<string>('mcp');
+  const [mcpToolSearch, setMcpToolSearch] = useState<string>('');
+  const [customMcpToolInput, setCustomMcpToolInput] = useState<string>('');
+
+  const activeMcpProduct =
+    editedMcpProducts[selectedMcpProductName] ||
+    mcpProducts.find((p) => p.name === selectedMcpProductName);
+  const originalMcpProduct = mcpProducts.find((p) => p.name === selectedMcpProductName);
+  const hasMcpProductChanges = useMemo(() => {
+    if (!activeMcpProduct || !originalMcpProduct) return false;
+    return JSON.stringify(activeMcpProduct) !== JSON.stringify(originalMcpProduct);
+  }, [activeMcpProduct, originalMcpProduct]);
+
+  const loadMcpProducts = async () => {
+    setMcpProductsLoading(true);
+    try {
+      const names = mcpTierEntries.map((e) => e.mcpProductName);
+      const res = await fetchMcpProducts(env, names);
+      const list = res.products || [];
+      setMcpProducts(list);
+      setMcpProductDefaults(res.defaults || {});
+      const edits: Record<string, ApiProduct> = {};
+      list.forEach((p) => {
+        edits[p.name] = JSON.parse(JSON.stringify(p));
+      });
+      setEditedMcpProducts(edits);
+    } catch (err: any) {
+      console.warn('Failed to load MCP products:', err.message);
+    } finally {
+      setMcpProductsLoading(false);
+    }
+  };
+
+  const updateCurrentMcpProduct = (updater: (p: ApiProduct) => void) => {
+    if (!activeMcpProduct) return;
+    const clone: ApiProduct = JSON.parse(JSON.stringify(activeMcpProduct));
+    updater(clone);
+    setEditedMcpProducts((prev) => ({
+      ...prev,
+      [selectedMcpProductName]: clone,
+    }));
+  };
+
+  const handleSaveMcpProduct = async () => {
+    if (!activeMcpProduct) return;
+    if (blockProdWrite()) return;
+    setMcpProductSaving(true);
+    setError(null);
+    try {
+      const res = await updateMcpProduct(selectedMcpProductName, activeMcpProduct, env);
+      setMcpProducts((prev) => prev.map((p) => (p.name === selectedMcpProductName ? res.product : p)));
+      setEditedMcpProducts((prev) => ({
+        ...prev,
+        [selectedMcpProductName]: JSON.parse(JSON.stringify(res.product)),
+      }));
+      setSuccessMessage(
+        sp({
+          technical: `Wrote ${res.product?.apigeeName || `${selectedMcpProductName} Dev`} via the Management API. Dev MCP proxies enforce these tool grants and call quotas on the next call; Prod is untouched until a PR merges.`,
+          ai_coe: `Saved ${personaByMcpProduct(selectedMcpProductName)} tool access and call limits in the Sandbox. Try them in the MCP playground before they go Live.`,
+        }),
+      );
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err: any) {
+      setError(
+        err.message ||
+          sp({
+            technical: 'Management API rejected the MCP product update. Dev tool enforcement is unchanged.',
+            ai_coe: 'Could not save these tool access settings. The previous ones still apply.',
+          }),
+      );
+    } finally {
+      setMcpProductSaving(false);
+    }
+  };
+
+  const handleResetMcpProduct = async (name: string) => {
+    setShowMcpProductResetModal(false);
+    if (blockRoleWrite('reset')) return;
+    if (blockProdWrite()) return;
+    setMcpProductResetting(true);
+    setError(null);
+    try {
+      const names = mcpTierEntries.map((e) => e.mcpProductName);
+      await resetMcpProduct(name, env, names);
+      await loadMcpProducts();
+      setSuccessMessage(
+        name === 'all'
+          ? sp({
+              technical: 'Re-cloned every Prod MCP product into Dev. Unmerged Dev tool edits are gone; Dev MCP proxies now enforce the Prod tool sets.',
+              business: 'All Sandbox tool sets now match Live',
+            })
+          : sp({
+              technical: `Re-cloned ${name} from Prod into Dev. Its unmerged Dev tool edits are gone; other MCP products are untouched.`,
+              business: `${personaByMcpProduct(name)} tool access (Sandbox) now matches Live`,
+            }),
+      );
+      setTimeout(() => setSuccessMessage(null), 4500);
+    } catch (err: any) {
+      setError(
+        err.message ||
+          sp({
+            technical: 'MCP reset from Prod failed. Dev keeps its current (possibly edited) tool config.',
+            business: 'Could not reset this tool set',
+          }),
+      );
+    } finally {
+      setMcpProductResetting(false);
+    }
+  };
+
+  const handleRevertMcpProduct = () => {
+    if (!originalMcpProduct) return;
+    setEditedMcpProducts((prev) => ({
+      ...prev,
+      [selectedMcpProductName]: JSON.parse(JSON.stringify(originalMcpProduct)),
+    }));
+  };
+
+  const catalogMcpTools = useMemo(() => catalogMcpToolsForPack(), []);
+  const catalogMcpToolById = useMemo(
+    () => new Map(catalogMcpTools.map((t) => [t.id.toLowerCase(), t])),
+    [catalogMcpTools],
+  );
+  const configuredMcpTools = useMemo(
+    () => extractConfiguredMcpTools(activeMcpProduct),
+    [activeMcpProduct],
+  );
+  const mcpDiscoveryServers = useMemo(
+    () => extractMcpDiscoveryServers(activeMcpProduct),
+    [activeMcpProduct],
+  );
+  const activeMcpServerEntry = useMemo(
+    () =>
+      mcpDiscoveryServers.find((s) => s.apiSource === selectedMcpServer) ||
+      mcpDiscoveryServers[0],
+    [mcpDiscoveryServers, selectedMcpServer],
+  );
+  const activeMcpServerId = activeMcpServerEntry?.apiSource || 'mcp';
+
+  const selectedServerConfiguredTools = useMemo(
+    () => configuredMcpTools.filter((t) => t.apiSource === activeMcpServerId),
+    [configuredMcpTools, activeMcpServerId],
+  );
+
+  const filteredConfiguredMcpTools = useMemo(() => {
+    const q = mcpToolSearch.trim().toLowerCase();
+    return selectedServerConfiguredTools.filter((t) => {
+      if (!q) return true;
+      const cat = catalogMcpToolById.get(t.tool.toLowerCase());
+      return (
+        t.tool.toLowerCase().includes(q) ||
+        (cat?.domain || '').toLowerCase().includes(q) ||
+        (cat?.desc || '').toLowerCase().includes(q)
+      );
+    });
+  }, [selectedServerConfiguredTools, mcpToolSearch, catalogMcpToolById]);
+
+  const unaddedCatalogMcpTools = useMemo(() => {
+    return catalogMcpTools.filter((cat) => {
+      if (cat.apiSource !== activeMcpServerId) return false;
+      return !configuredMcpTools.some(
+        (m) => m.tool === cat.id && m.apiSource === cat.apiSource,
+      );
+    });
+  }, [catalogMcpTools, configuredMcpTools, activeMcpServerId]);
+
+  const handleAddMcpTool = (
+    toolName: string,
+    apiSource: string,
+    defaultQuota = { limit: '20', interval: '1', timeUnit: 'minute' },
+  ) => {
+    if (blockRoleWrite('models')) return;
+    const trimmed = toolName.trim().replace(/^tools\/call\//, '');
+    if (!trimmed) return;
+    updateCurrentMcpProduct((draft) => {
+      addToolToMcpProductDraft(draft, trimmed, apiSource, defaultQuota);
+    });
+    setCustomMcpToolInput('');
+  };
+
+  const handleAllowAllServerTools = (apiSource: string) => {
+    if (blockRoleWrite('models')) return;
+    const toAdd = catalogMcpTools.filter(
+      (cat) =>
+        cat.apiSource === apiSource &&
+        !configuredMcpTools.some((m) => m.tool === cat.id && m.apiSource === cat.apiSource),
+    );
+    if (toAdd.length === 0) return;
+    updateCurrentMcpProduct((draft) => {
+      for (const cat of toAdd) {
+        addToolToMcpProductDraft(
+          draft,
+          cat.id,
+          cat.apiSource,
+          { limit: cat.defaultLimit, interval: '1', timeUnit: 'minute' },
+        );
+      }
+    });
+  };
+
+  const handleRemoveMcpTool = (toolName: string, apiSource: string) => {
+    if (blockRoleWrite('models')) return;
+    updateCurrentMcpProduct((draft) => {
+      removeToolFromMcpProductDraft(draft, toolName, apiSource);
+    });
+  };
+
+  const handleUpdateMcpToolQuota = (
+    toolName: string,
+    apiSource: string,
+    field: 'limit' | 'interval' | 'timeUnit',
+    val: string,
+  ) => {
+    if (blockRoleWrite('quota')) return;
+    updateCurrentMcpProduct((draft) => {
+      updateMcpToolQuotaDraft(draft, toolName, apiSource, field, val);
+    });
+  };
+
+  const handleToggleMcpDiscovery = (apiSource: string, enabled: boolean) => {
+    if (blockRoleWrite('models')) return;
+    updateCurrentMcpProduct((draft) => {
+      toggleMcpDiscoveryDraft(draft, apiSource, enabled);
+    });
+  };
+
+  const handleUpdateMcpDiscoveryQuota = (
+    apiSource: string,
+    field: 'limit' | 'interval' | 'timeUnit',
+    val: string,
+  ) => {
+    if (blockRoleWrite('quota')) return;
+    updateCurrentMcpProduct((draft) => {
+      updateMcpDiscoveryQuotaDraft(draft, apiSource, field, val);
+    });
+  };
+
+  // -------------------------------------------------------------
   // 1. Developer Wallet & Monetization Config State
   // -------------------------------------------------------------
   const [walletLoading, setWalletLoading] = useState(false);
@@ -526,7 +803,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
   const [newOutputRate, setNewOutputRate] = useState('0.60');
 
   // Interactive Calculator State
-  const [calcModel, setCalcModel] = useState<string>('gemini-3.6-flash');
+  const [calcModel, setCalcModel] = useState<string>('gemini-4-hydrogen');
   const [calcPromptTokens, setCalcPromptTokens] = useState<number>(2500);
   const [calcOutputTokens, setCalcOutputTokens] = useState<number>(800);
 
@@ -639,6 +916,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
     setError(null);
     await Promise.all([
       loadAiProducts(),
+      loadMcpProducts(),
       loadWalletData(selectedDeveloper),
       loadKvmRates(),
       loadPlansAndSubscriptions(selectedDeveloper),
@@ -646,17 +924,28 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
     ]);
     if (isManual) {
       setSuccessMessage(sp({
-        technical: `Re-read products, wallets, rate-card KVM and rate plans (${env === 'prod' ? 'Prod' : 'Dev'})`,
+        technical: `Re-read AI & MCP products, wallets, rate-card KVM and rate plans (${env === 'prod' ? 'Prod' : 'Dev'})`,
         finance: 'Refreshed budgets, prepaid credit, prices and billing plans',
-        ai_coe: 'Refreshed models, routing and safety settings',
+        ai_coe: 'Refreshed models, tool access, routing and safety settings',
       }));
       setTimeout(() => setSuccessMessage(null), 3500);
     }
   };
 
+  const refreshAllRef = useRef(handleRefreshAll);
+  refreshAllRef.current = handleRefreshAll;
+
   useEffect(() => {
     handleRefreshAll(false);
   }, [selectedDeveloper, defaultEmail, env]);
+
+  useEffect(() => {
+    const onAgentChange = () => {
+      void refreshAllRef.current(false);
+    };
+    window.addEventListener('admin-agent:changed', onAgentChange);
+    return () => window.removeEventListener('admin-agent:changed', onAgentChange);
+  }, []);
 
   // Wallet Top-Up Action
   const handleCreditWallet = async (amountStr: string) => {
@@ -945,10 +1234,28 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Box className="w-3.5 h-3.5 text-blue-600" />
+                  <Box className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                   <span>{s('AI Products', 'Personas')}</span>
                   {hasProductChanges && (
-                    <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
+                    <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+
+              {roleCanSeeTab(adminRole, 'mcp-products') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('mcp-products')}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer shrink-0 ${
+                    activeSubTab === 'mcp-products'
+                      ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Wrench className="w-3.5 h-3.5 text-cyan-600" aria-hidden="true" />
+                  <span>{s('MCP Products', 'Tool access')}</span>
+                  {hasMcpProductChanges && (
+                    <span className="w-2 h-2 rounded-full bg-cyan-500 animate-ping" aria-hidden="true" />
                   )}
                 </button>
               )}
@@ -1026,24 +1333,28 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
         {/* Environment status + Dev/Prod controls on one line (tabs stay in the header row above) */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex-1 min-w-[200px]">
-            {(activeSubTab === 'products' || activeSubTab === 'rate-cards') && (
+            {(activeSubTab === 'products' || activeSubTab === 'mcp-products' || activeSubTab === 'rate-cards') && (
               <div
                 className={`px-3 py-1.5 rounded-xl border text-[11px] flex items-center gap-2 ${
                   isProdView ? 'bg-slate-100 border-slate-200 text-slate-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 }`}
-                title={!isProdView && voice === 'technical' && products[0]?.apigeeName
-                  ? `Dev products: ${products.map((p) => p.apigeeName).join(', ')}`
+                title={!isProdView && voice === 'technical'
+                  ? activeSubTab === 'mcp-products' && mcpProducts[0]?.apigeeName
+                    ? `Dev MCP products: ${mcpProducts.map((p) => p.apigeeName).join(', ')}`
+                    : products[0]?.apigeeName
+                      ? `Dev products: ${products.map((p) => p.apigeeName).join(', ')}`
+                      : undefined
                   : undefined}
               >
-                {isProdView ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <GitPullRequest className="w-3.5 h-3.5 shrink-0" />}
+                {isProdView ? <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <GitPullRequest className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                 {isProdView ? sp({
                   technical: <span><strong>Production · read-only.</strong> What Prod proxies enforce now. Writes are refused here and by the server; promote a Dev change with a PR.</span>,
                   finance: <span><strong>Live · view only.</strong> The budgets and prices users are charged today. Changes need an approved change request.</span>,
-                  ai_coe: <span><strong>Live · view only.</strong> The models and routing teams use today. Changes need an approved change request.</span>,
+                  ai_coe: <span><strong>Live · view only.</strong> The models, tool access and routing teams use today. Changes need an approved change request.</span>,
                 }) : sp({
-                  technical: <span><strong>Dev sandbox.</strong> Saves hit the Dev products and dev rate-card KVM only (Ask Apigee writes here too). Prod is unaffected until a PR merges.</span>,
+                  technical: <span><strong>Dev sandbox.</strong> Saves hit the Dev AI &amp; MCP products and dev rate-card KVM only (Ask Apigee writes here too). Prod is unaffected until a PR merges.</span>,
                   finance: <span><strong>Sandbox.</strong> Try budget and price changes here; nobody is charged differently until they are approved for Live.</span>,
-                  ai_coe: <span><strong>Sandbox.</strong> Try model and routing changes here; teams keep today's setup until it is approved for Live.</span>,
+                  ai_coe: <span><strong>Sandbox.</strong> Try model, tool access and routing changes here; teams keep today&apos;s setup until it is approved for Live.</span>,
                 })}
               </div>
             )}
@@ -1142,17 +1453,15 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
               <button
                 type="button"
                 onClick={() => handleRefreshAll(true)}
-                disabled={walletLoading || ratesLoading || plansLoading || productsLoading}
+                disabled={walletLoading || ratesLoading || plansLoading || productsLoading || mcpProductsLoading}
                 className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer shadow-2xs disabled:opacity-50 shrink-0"
-                title={sp({ technical: 'Re-read products, KVM, wallets and plans from the Management API', finance: 'Reload budgets, credit, prices and plans', ai_coe: 'Reload models, routing and safety settings' })}
+                aria-label={sp({ technical: 'Reload products, KVM, wallets and plans', finance: 'Reload budgets, credit, prices and plans', ai_coe: 'Reload models, tool access, routing and safety settings' })}
+                title={sp({ technical: 'Re-read products, KVM, wallets and plans from the Management API', finance: 'Reload budgets, credit, prices and plans', ai_coe: 'Reload models, tool access, routing and safety settings' })}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${walletLoading || ratesLoading || plansLoading || productsLoading ? 'animate-spin text-emerald-500' : 'text-slate-500'}`} />
+                <RefreshCw aria-hidden="true" className={`w-3.5 h-3.5 ${walletLoading || ratesLoading || plansLoading || productsLoading || mcpProductsLoading ? 'animate-spin text-emerald-500' : 'text-slate-500'}`} />
               </button>
             </div>
         </div>
-
-        {/* Daily pricing & model watch (rate card drift, deprecations, new models) */}
-        <ModelWatchAlert />
 
         {/* Status Alerts */}
         {error && (
@@ -1186,7 +1495,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
             <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
               {/* Left: Persona product switcher (one API product per persona) */}
               <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-lg border border-slate-200/80">
-                {PERSONAS.map(displayPersona).map((persona, personaIdx) => {
+                {PERSONAS.map((persona, personaIdx) => {
                   const tierName = persona.product;
                   const isSelected = selectedProductName === tierName;
                   const prod = editedProducts[tierName] || products.find((p) => p.name === tierName);
@@ -1578,8 +1887,8 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
                         value={customModelInput}
                         onChange={(e) => setCustomModelInput(e.target.value)}
                         placeholder={sp({
-                          technical: 'Model ID as the backend expects it (e.g. meta/llama-3.3-70b or mistral-large)...',
-                          ai_coe: 'Another model to allow (e.g. meta/llama-3.3-70b or mistral-large)...',
+                          technical: 'Model ID as the backend expects it (e.g. claude-sonnet-5 or gemini-4-neon)...',
+                          ai_coe: 'Another model to allow (e.g. claude-sonnet-5 or gemini-4-neon)...',
                         })}
                         className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
                       />
@@ -1876,6 +2185,503 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
                   </div>
                 </div>
               </div>
+              </RoleGate>
+            )}
+          </div>
+        )}
+
+        {/* SUB-TAB 0b: MCP PRODUCTS & TOOL ENTITLEMENTS */}
+        {activeSubTab === 'mcp-products' && (
+          <div className="space-y-3">
+            {/* Row 1: Persona MCP Products & Sandbox Actions */}
+            <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+              {/* Left: Persona MCP product switcher */}
+              <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-lg border border-slate-200/80">
+                {mcpTierEntries.map(({ persona, mcpProductName }, personaIdx) => {
+                  const shownPersona = persona;
+                  const isSelected = selectedMcpPersonaIdx === personaIdx;
+                  const prod = editedMcpProducts[mcpProductName] || mcpProducts.find((p) => p.name === mcpProductName);
+                  const orig = mcpProducts.find((p) => p.name === mcpProductName);
+                  const isDirty = Boolean(prod && orig && JSON.stringify(prod) !== JSON.stringify(orig));
+                  const toolCount = extractConfiguredMcpTools(prod).length;
+
+                  return (
+                    <button
+                      key={mcpProductName}
+                      type="button"
+                      onClick={() => setSelectedMcpPersonaIdx(personaIdx)}
+                      aria-pressed={isSelected}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        isSelected
+                          ? ['bg-purple-600', 'bg-blue-600', 'bg-emerald-600'][personaIdx] + ' text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      }`}
+                      title={sp({
+                        technical: `${shownPersona.label}: MCP product "${prod?.apigeeName || mcpProductName}". Keys on this product may call only its listed tools/call/* operations.`,
+                        ai_coe: `${shownPersona.label}: choose which business tools this team's agents can call and their per-minute limits.`,
+                      })}
+                    >
+                      {personaIdx === 0 ? <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> : <Wrench className="w-3.5 h-3.5" aria-hidden="true" />}
+                      <span className="whitespace-nowrap">{shownPersona.label}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-normal ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {toolCount} {toolCount === 1 ? 'tool' : 'tools'}
+                      </span>
+                      {isDirty && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isDirty && <span className="sr-only">Unsaved changes</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right: Reset / Revert / Save Actions */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {roleCan(adminRole, 'reset') && (
+                  <button
+                    type="button"
+                    onClick={() => { if (!blockRoleWrite('reset') && !blockProdWrite()) setShowMcpProductResetModal(true); }}
+                    disabled={mcpProductResetting || mcpProductsLoading}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold transition cursor-pointer shadow-2xs disabled:opacity-50"
+                  >
+                    <RotateCcw className={`w-3 h-3 ${mcpProductResetting ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>{mcpProductResetting ? 'Resetting...' : `Reset ${devLabel} to ${prodLabel}`}</span>
+                  </button>
+                )}
+
+                {hasMcpProductChanges && (
+                  <button
+                    type="button"
+                    onClick={handleRevertMcpProduct}
+                    disabled={mcpProductSaving}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition cursor-pointer"
+                  >
+                    <span>{s('Revert', 'Undo')}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleSaveMcpProduct}
+                  disabled={!hasMcpProductChanges || mcpProductSaving || mcpProductsLoading}
+                  className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer ${
+                    hasMcpProductChanges && !mcpProductSaving
+                      ? 'bg-cyan-600 hover:bg-cyan-700 text-white shadow-cyan-500/20'
+                      : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                  }`}
+                  title={
+                    isProdView
+                      ? sp({ technical: 'Prod is read-only: save in Dev, then promote with a PR', ai_coe: 'Live is view only: tool access changes need an approved change request' })
+                      : sp({ technical: `Write ${activeMcpProduct?.apigeeName || `${selectedMcpProductName} Dev`} to Dev`, ai_coe: 'Save these tool access rules in the Sandbox' })
+                  }
+                >
+                  {isProdView ? <Lock className="w-3 h-3" aria-hidden="true" /> : <Save className={`w-3 h-3 ${mcpProductSaving ? 'animate-spin' : ''}`} aria-hidden="true" />}
+                  <span>{mcpProductSaving ? 'Saving...' : isProdView ? s('Save (read-only)', 'Save (view only)') : `Save to ${devLabel}`}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Clickable Demo MCP Servers */}
+            <div className="grid grid-cols-1 gap-2.5" role="group" aria-label={s('MCP Servers', 'Tool servers')}>
+              {mcpDiscoveryServers.map((srv) => {
+                const isSelected = activeMcpServerId === srv.apiSource;
+                const renderServerIcon = () => <Layers className="w-3.5 h-3.5" aria-hidden="true" />;
+
+                return (
+                  <button
+                    key={srv.apiSource}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMcpServer(srv.apiSource);
+                      setMcpToolSearch('');
+                    }}
+                    aria-pressed={isSelected}
+                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between ${
+                      isSelected
+                        ? srv.activeCardClass
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? srv.activeIconClass : srv.idleIconClass}`}>
+                          {renderServerIcon()}
+                        </div>
+                        {voice === 'technical' && (
+                          <span className="font-mono text-[10px] text-slate-500 truncate">{srv.basePath}</span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                          isSelected
+                            ? srv.activePillClass
+                            : srv.toolCount > 0
+                              ? 'bg-slate-100 text-slate-700 border border-slate-200/80'
+                              : 'bg-slate-100 text-slate-400 border border-slate-200/80'
+                        }`}
+                      >
+                        {srv.catalogCount > 0
+                          ? `${srv.toolCount} / ${srv.catalogCount} tools`
+                          : `${srv.toolCount} ${srv.toolCount === 1 ? 'tool' : 'tools'}`}
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 leading-snug">{srv.label}</div>
+                    <div className="text-[10px] text-slate-500 leading-tight mt-0.5 truncate">{srv.subtitle}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Selected MCP Server Tools & Rate Quotas Panel */}
+            {activeMcpServerEntry && (
+              <RoleGate role={adminRole} capability="models" onSwitchRole={onAdminRoleChange}>
+                <div className={`bg-white rounded-xl border-2 ${activeMcpServerEntry.cardBorderClass} shadow-xs overflow-hidden`}>
+                  <div className="bg-slate-50/90 px-4 py-2.5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${activeMcpServerEntry.activeIconClass}`}>
+                        <Server className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-xs font-bold text-slate-900">
+                            {activeMcpServerEntry.label} · {sp({ technical: 'Allowed Tools & Call Quotas', ai_coe: 'Allowed tools & limits' })}
+                          </h3>
+                          {voice === 'technical' && (
+                            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-white border border-slate-200 text-slate-600">
+                              {activeMcpProduct?.apigeeName || selectedMcpProductName} → {activeMcpServerEntry.apiSource} ({activeMcpServerEntry.basePath})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {sp({
+                            technical:
+                              'Enforced on JSON-RPC tools/call by PP-MCP + VA-VerifyAPIKey + Q-Limit: unlisted tools return 401 InvalidApiKeyForGivenResource before the backend, and calls past the quota return 429.',
+                            ai_coe:
+                              'Agents using this team’s key can call only the tools listed below on this server; any other tool is blocked at the gateway.',
+                          })}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Inline tools/list discovery control + search */}
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                      <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMcpDiscovery(activeMcpServerEntry.apiSource, !activeMcpServerEntry.enabled)}
+                          aria-pressed={activeMcpServerEntry.enabled}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition cursor-pointer ${
+                            activeMcpServerEntry.enabled
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200/70'
+                          }`}
+                        >
+                          {activeMcpServerEntry.enabled
+                            ? sp({ technical: 'tools/list On', ai_coe: 'Catalog open' })
+                            : sp({ technical: 'tools/list Off', ai_coe: 'Catalog closed' })}
+                        </button>
+                        {activeMcpServerEntry.enabled && (
+                          <>
+                            <label htmlFor={`${mcpControlUid}-disc-limit`} className="sr-only">
+                              Discovery limit for {activeMcpServerEntry.label}
+                            </label>
+                            <input
+                              id={`${mcpControlUid}-disc-limit`}
+                              type="number"
+                              min="1"
+                              value={activeMcpServerEntry.limit}
+                              onChange={(e) => handleUpdateMcpDiscoveryQuota(activeMcpServerEntry.apiSource, 'limit', e.target.value)}
+                              className="w-12 font-mono text-xs font-bold text-slate-900 text-right bg-slate-50 rounded px-1 py-0.5 border border-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                            />
+                            <span className="text-[10px] font-mono text-slate-400">/{activeMcpServerEntry.timeUnit.slice(0, 3)}</span>
+                          </>
+                        )}
+                      </div>
+
+                      {selectedServerConfiguredTools.length > 5 && (
+                        <search className="relative w-48">
+                          <label htmlFor={`${mcpControlUid}-tool-search`} className="sr-only">
+                            {s('Filter allowed MCP tools', 'Filter allowed tools')}
+                          </label>
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                          <input
+                            id={`${mcpControlUid}-tool-search`}
+                            type="search"
+                            value={mcpToolSearch}
+                            onChange={(e) => setMcpToolSearch(e.target.value)}
+                            placeholder={s('Filter tools...', 'Filter tools...')}
+                            className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-2.5 py-1 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                          />
+                        </search>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 space-y-2.5">
+                    {/* Configured Tools List on Selected Server */}
+                    {mcpProductsLoading && !activeMcpProduct ? (
+                      <div className="text-xs text-slate-500 py-4 text-center">
+                        {sp({ technical: 'Reading MCP products from the Management API…', ai_coe: 'Loading team tool access…' })}
+                      </div>
+                    ) : filteredConfiguredMcpTools.length === 0 ? (
+                      <div className="text-xs text-slate-600 py-4 px-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span>
+                          {selectedServerConfiguredTools.length === 0
+                            ? sp({
+                                technical: `${personaByMcpProduct(selectedMcpProductName)} has 0 tools allowed on ${activeMcpServerEntry.label} (${activeMcpServerEntry.basePath}) — calls with this key return 401 InvalidApiKeyForGivenResource. Pick a tool below to grant access.`,
+                                ai_coe: `${personaByMcpProduct(selectedMcpProductName)} currently has no access to ${activeMcpServerEntry.label}. Pick a tool below to open it up.`,
+                              })
+                            : sp({
+                                technical: 'No allow-listed tools match the filter.',
+                                ai_coe: 'No allowed tools match your filter.',
+                              })}
+                        </span>
+                        {selectedServerConfiguredTools.length === 0 && unaddedCatalogMcpTools.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleAllowAllServerTools(activeMcpServerEntry.apiSource)}
+                            className="px-2.5 py-1 rounded-lg bg-white hover:bg-cyan-50 hover:text-cyan-800 border border-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer shrink-0 shadow-2xs"
+                          >
+                            {sp({
+                              technical: `Allow all ${unaddedCatalogMcpTools.length} tools`,
+                              ai_coe: `Allow all ${unaddedCatalogMcpTools.length} tools`,
+                            })}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {filteredConfiguredMcpTools.map((m) => {
+                          const srvMeta = mcpServerMeta(m.apiSource);
+                          const catMeta = catalogMcpToolById.get(m.tool.toLowerCase());
+                          const isBurstDemoCap = parseInt(m.limit, 10) <= 2;
+                          const rowUid = `${mcpControlUid}-${m.apiSource}-${m.tool}`;
+
+                          return (
+                            <div
+                              key={`${m.apiSource}:${m.tool}`}
+                              className={`p-2.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                isBurstDemoCap
+                                  ? 'bg-amber-50/60 border-amber-200'
+                                  : 'bg-slate-50/80 border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-start sm:items-center gap-2.5 min-w-[240px] flex-1">
+                                <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${srvMeta.badgeClass}`}>
+                                  <Wrench className="w-4 h-4" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono text-xs font-bold text-slate-900">{m.tool}</span>
+                                    {catMeta?.domain && (
+                                      <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full border ${catMeta.domainClass}`}>
+                                        {catMeta.domain}
+                                      </span>
+                                    )}
+                                    {isBurstDemoCap && (
+                                      <span className="text-[10px] font-semibold bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded-full border border-rose-200">
+                                        {sp({ technical: '429 Burst Cap', ai_coe: 'Low limit: stops bursts' })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {catMeta?.desc && (
+                                    <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                      {catMeta.desc}
+                                    </div>
+                                  )}
+                                  {voice === 'technical' && (
+                                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                      Operation: tools/call/{m.tool}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Per-tool Call Quota Controls & Quick Presets */}
+                              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs">
+                                  <label htmlFor={`${rowUid}-limit`} className="text-[11px] font-semibold text-slate-500">
+                                    {sp({ technical: 'Quota:', ai_coe: 'Limit:' })}
+                                    <span className="sr-only"> for {m.tool}</span>
+                                  </label>
+                                  <input
+                                    id={`${rowUid}-limit`}
+                                    type="number"
+                                    min="1"
+                                    value={m.limit}
+                                    onChange={(e) => handleUpdateMcpToolQuota(m.tool, m.apiSource, 'limit', e.target.value)}
+                                    className="w-14 font-mono text-xs font-bold text-slate-900 text-right bg-slate-50 rounded px-1 py-0.5 border border-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                  />
+                                  <span className="text-[10px] text-slate-400">calls /</span>
+                                  <label htmlFor={`${rowUid}-interval`} className="sr-only">
+                                    Quota interval for {m.tool}
+                                  </label>
+                                  <input
+                                    id={`${rowUid}-interval`}
+                                    type="number"
+                                    min="1"
+                                    value={m.interval}
+                                    onChange={(e) => handleUpdateMcpToolQuota(m.tool, m.apiSource, 'interval', e.target.value)}
+                                    className="w-10 font-mono text-xs font-bold text-slate-900 text-center bg-slate-50 rounded px-1 py-0.5 border border-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                  />
+                                  <label htmlFor={`${rowUid}-unit`} className="sr-only">
+                                    Quota time unit for {m.tool}
+                                  </label>
+                                  <select
+                                    id={`${rowUid}-unit`}
+                                    value={m.timeUnit}
+                                    onChange={(e) => handleUpdateMcpToolQuota(m.tool, m.apiSource, 'timeUnit', e.target.value)}
+                                    className="text-xs font-mono text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+                                  >
+                                    <option value="minute">minute</option>
+                                    <option value="hour">hour</option>
+                                    <option value="day">day</option>
+                                  </select>
+                                </div>
+
+                                {/* Quick Call Rate Presets */}
+                                <div className="flex items-center gap-1">
+                                  {[
+                                    { val: '2', label: '2/m', activeCls: 'bg-rose-50 text-rose-700 border-rose-300 font-bold' },
+                                    { val: '10', label: '10/m', activeCls: 'bg-cyan-50 text-cyan-700 border-cyan-300 font-bold' },
+                                    { val: '20', label: '20/m', activeCls: 'bg-blue-50 text-blue-700 border-blue-300 font-bold' },
+                                    { val: '100', label: '100/m', activeCls: 'bg-purple-50 text-purple-700 border-purple-300 font-bold' },
+                                  ].map((preset) => (
+                                    <button
+                                      key={preset.val}
+                                      type="button"
+                                      onClick={() => handleUpdateMcpToolQuota(m.tool, m.apiSource, 'limit', preset.val)}
+                                      className={`px-1.5 py-1 rounded-md text-[10px] font-mono font-medium transition cursor-pointer border ${
+                                        m.limit === preset.val
+                                          ? preset.activeCls
+                                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      {preset.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                {/* Remove Tool Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMcpTool(m.tool, m.apiSource)}
+                                  aria-label={`Remove ${m.tool} from ${personaByMcpProduct(selectedMcpProductName)}`}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Quick-Add Catalog Tools for Selected Server + Custom Tool Input */}
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-semibold text-slate-700">
+                          {sp({
+                            technical: `Quick-Add ${activeMcpServerEntry.label} Tools:`,
+                            ai_coe: `Give this team another ${activeMcpServerEntry.shortLabel} tool:`,
+                          })}
+                        </span>
+                        {unaddedCatalogMcpTools.length > 1 && selectedServerConfiguredTools.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleAllowAllServerTools(activeMcpServerEntry.apiSource)}
+                            className="text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 cursor-pointer underline-offset-2 hover:underline"
+                          >
+                            {sp({
+                              technical: `+ Allow all ${unaddedCatalogMcpTools.length} remaining`,
+                              ai_coe: `+ Allow all ${unaddedCatalogMcpTools.length} remaining`,
+                            })}
+                          </button>
+                        )}
+                      </div>
+
+                      {unaddedCatalogMcpTools.length === 0 ? (
+                        <div className="text-[11px] text-emerald-700 bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                          <span>
+                            {sp({
+                              technical: `All ${activeMcpServerEntry.catalogCount} catalog tools on ${activeMcpServerEntry.label} are allow-listed on this product.`,
+                              ai_coe: `This team already has access to every ${activeMcpServerEntry.label} tool.`,
+                            })}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {unaddedCatalogMcpTools.map((cat) => (
+                            <button
+                              key={`${cat.apiSource}:${cat.id}`}
+                              type="button"
+                              onClick={() =>
+                                handleAddMcpTool(cat.id, cat.apiSource, {
+                                  limit: cat.defaultLimit,
+                                  interval: '1',
+                                  timeUnit: 'minute',
+                                })
+                              }
+                              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-cyan-50 hover:text-cyan-800 hover:border-cyan-300 border border-slate-200 text-xs text-slate-700 transition cursor-pointer shadow-2xs"
+                              title={`${cat.desc} (${cat.defaultLimit} calls/min)`}
+                            >
+                              <span className={`text-[9px] font-semibold px-1.5 py-0.2 rounded-full border ${cat.domainClass}`}>
+                                {cat.domain}
+                              </span>
+                              <span className="font-mono font-semibold">{cat.id}</span>
+                              <Plus className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Custom Tool Name Input for Selected Server */}
+                      <div className="flex items-center gap-2 pt-1">
+                        <div className="flex-1">
+                          <label htmlFor={`${mcpControlUid}-custom-tool`} className="sr-only">
+                            {sp({ technical: `Custom tool name on ${activeMcpServerEntry.apiSource}`, ai_coe: 'Another tool name to allow' })}
+                          </label>
+                          <input
+                            id={`${mcpControlUid}-custom-tool`}
+                            type="text"
+                            value={customMcpToolInput}
+                            onChange={(e) => setCustomMcpToolInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing && customMcpToolInput.trim()) {
+                                e.preventDefault();
+                                handleAddMcpTool(customMcpToolInput, activeMcpServerEntry.apiSource);
+                              }
+                            }}
+                            placeholder={sp({
+                              technical: `Tool name exposed by ${activeMcpServerEntry.apiSource}...`,
+                              ai_coe: `Another ${activeMcpServerEntry.shortLabel} tool name to allow...`,
+                            })}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleAddMcpTool(customMcpToolInput, activeMcpServerEntry.apiSource)}
+                          disabled={!customMcpToolInput.trim()}
+                          className="flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-xs"
+                        >
+                          <Plus className="w-3 h-3" aria-hidden="true" />
+                          <span>{sp({ technical: 'Add Tool', ai_coe: 'Allow tool' })}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </RoleGate>
             )}
           </div>
@@ -2868,7 +3674,7 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="e.g., gemini-4-argon, gemini-3.1-pro-preview"
+                  placeholder="e.g., gemini-4-carbon, gemini-4-argon"
                   value={newModelId}
                   onChange={(e) => setNewModelId(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 shadow-xs"
@@ -3016,6 +3822,82 @@ export const MonetizationManager: React.FC<MonetizationManagerProps> = ({
                 className="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
               >
                 {productResetting ? 'Resetting All...' : sp({ technical: 'Reset all Dev products', business: 'Reset all personas' })}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MCP Product Reset Confirmation Modal */}
+      {showMcpProductResetModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${mcpControlUid}-reset-title`}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                  <RotateCcw className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 id={`${mcpControlUid}-reset-title`} className="text-sm font-bold text-slate-900">
+                    Reset {devLabel} MCP tools to match {prodLabel}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {sp({ technical: 'Re-clone the Prod MCP API product over its Dev copy', business: 'Start over from the live tool setup' })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMcpProductResetModal(false)}
+                aria-label="Close reset dialog"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {sp({
+                technical:
+                  'Overwrites the Dev MCP product clone with Prod’s allowed tools/call/* operations, tools/list discovery quotas and attributes. Every unmerged Dev tool edit is discarded, including changes made via Ask Apigee. Prod is untouched.',
+                business:
+                  'Copies the live tool access and call limits into the Sandbox and discards Sandbox-only tool changes, including ones made by Ask Apigee. Live is not touched.',
+              })}
+            </p>
+
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMcpProductResetModal(false)}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleResetMcpProduct(selectedMcpProductName)}
+                disabled={mcpProductResetting}
+                className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {mcpProductResetting
+                  ? 'Resetting...'
+                  : sp({
+                      technical: `Reset ${selectedMcpProductName} (Dev)`,
+                      business: `Reset ${personaByMcpProduct(selectedMcpProductName)}`,
+                    })}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleResetMcpProduct('all')}
+                disabled={mcpProductResetting}
+                className="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {mcpProductResetting ? 'Resetting All...' : sp({ technical: 'Reset all Dev MCP products', business: 'Reset all tool sets' })}
               </button>
             </div>
           </div>

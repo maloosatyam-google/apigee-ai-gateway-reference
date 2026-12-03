@@ -40,6 +40,10 @@ export interface PromptRequestOptions {
   stateless?: boolean;
   /** generationConfig.maxOutputTokens (mapped to Anthropic max_tokens by ClaudeRequestPrep). */
   maxOutputTokens?: number;
+  /** Optional systemInstruction text (hashed into flow.sys_tag by ExtractPromptAndModel.js). */
+  systemInstruction?: string;
+  /** Optional Gemini thinkingConfig.thinkingLevel ('MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH'). */
+  thinkingLevel?: 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH';
   /** Override SSE streaming for this single request. */
   stream?: boolean;
   /** Progressive callback invoked with accumulated text as each SSE chunk arrives. */
@@ -121,8 +125,20 @@ export async function sendPromptToApigee(
   const requestBody: any = {
     contents: contentsPayload,
   };
+  if (requestOptions.systemInstruction && requestOptions.systemInstruction.trim()) {
+    requestBody.systemInstruction = {
+      parts: [{ text: requestOptions.systemInstruction.trim() }],
+    };
+  }
+  const generationConfig: Record<string, any> = {};
   if (requestOptions.maxOutputTokens && requestOptions.maxOutputTokens > 0) {
-    requestBody.generationConfig = { maxOutputTokens: requestOptions.maxOutputTokens };
+    generationConfig.maxOutputTokens = requestOptions.maxOutputTokens;
+  }
+  if (requestOptions.thinkingLevel && targetModel.startsWith('gemini-')) {
+    generationConfig.thinkingConfig = { thinkingLevel: requestOptions.thinkingLevel };
+  }
+  if (Object.keys(generationConfig).length > 0) {
+    requestBody.generationConfig = generationConfig;
   }
 
   // Resolve active user entitlement and dynamic SSO caller email

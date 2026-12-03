@@ -494,8 +494,6 @@ export const ToolsAnalytics: React.FC<ToolsAnalyticsProps> = ({
                 className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs cursor-pointer" aria-label={sp({ technical: 'MCP server', finance: 'Connector', ai_coe: 'Connector' })}>
                 <option value="">{sp({ technical: 'All MCP servers', finance: 'All connectors', ai_coe: 'All connectors' })}</option>
                 <option value="mcp">{sp({ technical: 'Enterprise APIs /mcp', business: 'Enterprise APIs' })}</option>
-                <option value="bigquery-mcp">{sp({ technical: 'BigQuery /bigquery-mcp', business: 'BigQuery' })}</option>
-                <option value="servicenow-mcp">{sp({ technical: 'ServiceNow /servicenow-mcp', business: 'ServiceNow' })}</option>
               </select>
               <select value={toolFilter} onChange={(e) => setToolFilter(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono cursor-pointer max-w-[200px]" aria-label="Tool">

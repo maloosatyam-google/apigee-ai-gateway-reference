@@ -3,8 +3,7 @@
   "displayName": "Unified Sales App",
   "apiProducts": [
     "Customer Support and Sales",
-    "Customer Service Tools MCP",
-    "ServiceNow Tools MCP - Create Incident"
+    "Customer Service Tools MCP"
   ],
   "attributes": [
     {
@@ -17,7 +16,7 @@
     },
     {
       "name": "description",
-      "value": "Customer Support & Sales persona credential: Flash-Lite, Flash and Claude Haiku, plus Sales MCP tools, and ServiceNow incident creation for approval requests"
+      "value": "Customer Support & Sales persona credential: Gemini Flash-Lite, Gemini 4 Hydrogen and Claude Haiku, plus Customer Service MCP tools"
     }
   ]
 }

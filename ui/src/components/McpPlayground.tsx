@@ -5,9 +5,7 @@ import {
   McpTelemetry,
   McpPresetScenario,
 } from '../types';
-import { listMcpTools, callMcpTool, INDUSTRY_APIS_LOCAL } from '../services/mcpClient';
-import { useCustomerTheme } from './CustomerThemeProvider';
-import { industryPackFor, packAreas, packPresets, packTools, personaKeyForUser, toolArea, toolNamesForPersona } from '../utils/industryPacks';
+import { listMcpTools, callMcpTool } from '../services/mcpClient';
 import { resetDemoData } from '../services/demoData';
 import { MCP_PRESET_SCENARIOS, getUserInfo } from '../services/defaultSettings';
 import { orderPresetsForPersona, type McpFlowOutcome } from '../utils/mcpFlows';
@@ -129,21 +127,12 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
   // Copy follows the consumer persona, one voice each:
   // technical = Engineering & IT (builder), analysts, support.
   const { sp, speaker } = usePersonaVoice('persona');
-  // The active theme's industry picks the tools: an industry pack has its own MCP proxy,
-  // presets and flows; other industries keep the generic Customer Service / Insights tools.
-  const { theme } = useCustomerTheme();
-  const pack = industryPackFor(theme.industry);
-  const localPack = Boolean(pack && INDUSTRY_APIS_LOCAL);
-  const mcpPath = pack ? pack.basePath : '/mcp';
-  // Business-area filter for the tools grid (industry packs only).
-  const [areaFilter, setAreaFilter] = useState<string>('all');
+  const mcpPath = '/mcp';
   /** Per-speaker preset title, falling back to the older two-voice fields. */
   const presetTitle = (preset: McpPresetScenario & BusinessCopy): string =>
     sp(preset.lines?.title ?? { technical: preset.title, business: preset.businessTitle });
   // Persona flow first (two that work, one the gateway stops, ...), then the other presets.
-  const orderedPresets = pack
-    ? orderPresetsForPersona(packPresets(pack), speaker, pack.mcpPersonaFlows)
-    : orderPresetsForPersona(MCP_PRESET_SCENARIOS, speaker);
+  const orderedPresets = orderPresetsForPersona(MCP_PRESET_SCENARIOS, speaker);
   const OUTCOME_LABEL: Record<McpFlowOutcome, string> = {
     works: sp({ technical: '200', business: 'Works' }),
     blocked: sp({ technical: 'Denied', business: 'Blocked' }),
@@ -156,7 +145,7 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
       const { ok } = await resetDemoData();
       setStatusNotification(
         ok
-          ? sp({ technical: pack ? `Demo data reset: Customer Service and ${pack.label} APIs are back to their seed data.` : 'Demo data reset: Customer Service API is back to its seed data.', business: 'Demo data reset. Everything is back to the start.' })
+          ? sp({ technical: 'Demo data reset: Customer Service API is back to its seed data.', business: 'Demo data reset. Everything is back to the start.' })
           : sp({ technical: 'Demo data reset failed; see the server log for /api/demo/reset.', business: 'Could not reset the demo data. Try again in a moment.' }),
       );
     } catch {
@@ -170,26 +159,21 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
     onTelemetryChange?.(telemetry);
   }, [telemetry, onTelemetryChange]);
 
-  // Load available MCP tools on mount and when environment, active persona or industry pack changes
+  // Load available MCP tools on mount and when environment or active persona changes
   useEffect(() => {
-    const persona = personaKeyForUser(settings.activeUser);
-    const fallback = pack
-      ? packTools(pack).filter((t) => toolNamesForPersona(pack, persona).includes(t.name))
-      : DEFAULT_MCP_TOOLS;
-    setAreaFilter('all');
-    setTools(fallback);
-    setSelectedTool(fallback[0]);
-    initToolArgs(fallback[0]);
+    setTools(DEFAULT_MCP_TOOLS);
+    setSelectedTool(DEFAULT_MCP_TOOLS[0]);
+    initToolArgs(DEFAULT_MCP_TOOLS[0]);
     const effectiveKey = settings.apiKey || getUserInfo(settings.activeUser).apiKey;
-    if (!effectiveKey && !localPack) return;
+    if (!effectiveKey) return;
     fetchTools();
-  }, [settings.environment, settings.activeUser, settings.apiKey, pack?.id]);
+  }, [settings.environment, settings.activeUser, settings.apiKey]);
 
   const fetchTools = async () => {
     setLoadingTools(true);
     setStatusNotification(null);
     try {
-      const { tools: loadedTools, telemetry: listTelem } = await listMcpTools(settings, pack);
+      const { tools: loadedTools, telemetry: listTelem } = await listMcpTools(settings);
       if (loadedTools && loadedTools.length > 0) {
         setTools(loadedTools);
         setTelemetry(listTelem);
@@ -302,8 +286,7 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
       const { telemetry: callTelem } = await callMcpTool(
         settings,
         selectedTool.name,
-        finalArgs,
-        pack
+        finalArgs
       );
       setTelemetry(callTelem);
       setHasNewTrace(true);
@@ -376,14 +359,6 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                       <span className="inline-flex items-center text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">
                         {sp({ technical: 'JSON-RPC 2.0', business: 'Governed' })}
                       </span>
-                      <span
-                        className="inline-flex items-center text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-slate-700 border border-slate-300 shrink-0"
-                        title={pack
-                          ? `${pack.label} industry pack: proxy ${pack.proxy} at ${pack.basePath}`
-                          : 'No industry pack for this theme: generic Customer Service and Business Insights tools'}
-                      >
-                        Tools: {pack ? pack.label : 'Generic'}
-                      </span>
                     </div>
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                       {speaker === 'eng' ? (
@@ -391,17 +366,11 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                           Call <code className="text-cyan-700 bg-cyan-100/70 px-1.5 py-0.5 rounded font-mono font-semibold border border-cyan-200/60">tools/list</code> then <code className="text-cyan-700 bg-cyan-100/70 px-1.5 py-0.5 rounded font-mono font-semibold border border-cyan-200/60">tools/call</code> on {mcpPath} with your key. Tools outside your product return 401/403; bursts return 429.
                         </>
                       ) : (
-                        pack
-                          ? sp({
-                              technical: `Call tools/list then tools/call on ${mcpPath} with your key.`,
-                              analysts: `${pack.label} metrics and forecasts for your analysis. Every call is checked, so confidential data stays protected.`,
-                              support: `${pack.label} tools for customer answers. Every call is checked before it runs.`,
-                            })
-                          : sp({
-                              technical: 'Call tools/list then tools/call on /mcp with your key.',
-                              analysts: 'Pull support, revenue and churn trends for your analysis. Every call is checked, so confidential data stays protected.',
-                              support: 'Look up customers, orders and prices, log cases and issue refunds. Every call is checked before it runs.',
-                            })
+                        sp({
+                          technical: 'Call tools/list then tools/call on /mcp with your key.',
+                          analysts: 'Pull support, revenue and churn trends for your analysis. Every call is checked, so confidential data stays protected.',
+                          support: 'Look up customers, orders and prices, log cases and issue refunds. Every call is checked before it runs.',
+                        })
                       )}
                     </p>
                   </div>
@@ -434,18 +403,6 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
               </button>
               </div>
             </div>
-
-            {localPack && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-px" />
-                <span>
-                  <strong>Local preview:</strong> {pack!.label} calls go to industry-apis at{' '}
-                  <code className="font-mono">{INDUSTRY_APIS_LOCAL}</code>, not through Apigee. The UI simulates what the{' '}
-                  {pack!.proxy} proxy will do (persona tools, 401, the fee limit 403 and 429), so switch persona to compare.
-                  After deploy, Apigee makes these decisions.
-                </span>
-              </div>
-            )}
 
             {/* Quick Demo Presets */}
             <div data-tour-id="mcp-presets" className="space-y-2">
@@ -540,31 +497,8 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                   </p>
                 </div>
               ) : (
-                <>
-                {pack && (
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter tools by business area">
-                    {[{ area: 'all', tools: tools.map((t) => t.name) }, ...packAreas(pack, tools.map((t) => t.name))].map((a) => {
-                      const active = areaFilter === a.area;
-                      return (
-                        <button
-                          key={a.area}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setAreaFilter(a.area)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                            active
-                              ? 'bg-cyan-600 text-white border-cyan-600'
-                              : 'bg-white text-slate-700 border-slate-300 hover:border-cyan-500'
-                          }`}
-                        >
-                          {a.area === 'all' ? 'All areas' : a.area} <span className={active ? 'text-cyan-100' : 'text-slate-400'}>{a.tools.length}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {tools.filter((t) => areaFilter === 'all' || toolArea(t.name)?.area === areaFilter).map((t) => {
+                  {tools.map((t) => {
                     const isSelected = selectedTool?.name === t.name;
                     return (
                       <button
@@ -588,9 +522,6 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                         <div className="mt-2.5 pt-2 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 font-mono">
                           <span>
                             {Object.keys(t.inputSchema?.properties || {}).length} {sp({ technical: 'arg(s)', business: 'input(s)' })}
-                            {pack && toolArea(t.name) && (
-                              <span className="ml-1.5 font-sans font-semibold text-slate-600">· {toolArea(t.name)!.area}</span>
-                            )}
                           </span>
                           <ChevronRight
                             className={`w-3.5 h-3.5 ${isSelected ? 'text-cyan-600' : 'text-slate-400'}`}
@@ -600,7 +531,6 @@ export const McpPlayground: React.FC<McpPlaygroundProps> = ({
                     );
                   })}
                 </div>
-                </>
               )}
             </div>
 

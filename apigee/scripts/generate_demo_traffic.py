@@ -44,9 +44,9 @@ PROMPTS_AND_ROUTES = [
         "label": "Gemini 3.5 Flash Lite",
     },
     {
-        "path": "/models/gemini-3.1-pro-preview:generateContent",
+        "path": "/models/gemini-4-argon:generateContent",
         "prompt": "Design a multi-region failover architecture for enterprise AI microservices with strict token governance.",
-        "label": "Gemini 3.1 Pro Preview",
+        "label": "Gemini 4 Argon",
     },
     {
         "path": "/auto",

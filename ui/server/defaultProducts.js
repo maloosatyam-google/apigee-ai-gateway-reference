@@ -11,7 +11,7 @@ export const DEFAULT_PRODUCTS = {
   "Engineering and IT": {
     "name": "Engineering and IT",
     "displayName": "Engineering & IT",
-    "description": "Engineering & IT persona: every model including Gemini 4 Argon and Gemini Pro for coding and deep reasoning.",
+    "description": "Engineering & IT persona: every model including Gemini 4 Carbon, Argon, Neon, and Claude Opus 5.5.",
     "approvalType": "auto",
     "environments": [
       "prod"
@@ -35,11 +35,11 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.coding",
-        "value": "gemini-4-argon"
+        "value": "gemini-4-carbon"
       },
       {
         "name": "routing.model.deep_reasoning",
-        "value": "gemini-3.1-pro-preview"
+        "value": "gemini-4-argon"
       },
       {
         "name": "routing.model.simple",
@@ -47,7 +47,7 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.general",
-        "value": "gemini-3.6-flash"
+        "value": "gemini-4-hydrogen"
       },
       {
         "name": "persona",
@@ -111,11 +111,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.6-flash:*",
+              "resource": "/models/gemini-4-hydrogen:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.6-flash"
+              "model": "gemini-4-hydrogen"
             }
           ],
           "llmTokenQuota": {
@@ -128,11 +128,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.1-pro-preview:*",
+              "resource": "/models/gemini-4-carbon:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.1-pro-preview"
+              "model": "gemini-4-carbon"
             }
           ],
           "llmTokenQuota": {
@@ -179,11 +179,28 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.8-flash:*",
+              "resource": "/models/gemini-4-neon:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.8-flash"
+              "model": "gemini-4-neon"
+            }
+          ],
+          "llmTokenQuota": {
+            "limit": "10000",
+            "interval": "1",
+            "timeUnit": "minute"
+          }
+        },
+        {
+          "apiSource": "ai-gateway-v1",
+          "llmOperations": [
+            {
+              "resource": "/models/claude-opus-5-5:*",
+              "methods": [
+                "POST"
+              ],
+              "model": "claude-opus-5-5"
             }
           ],
           "llmTokenQuota": {
@@ -198,7 +215,7 @@ export const DEFAULT_PRODUCTS = {
   "Analysts and Knowledge Workers": {
     "name": "Analysts and Knowledge Workers",
     "displayName": "Analysts & Knowledge Workers",
-    "description": "Analysts & Knowledge Workers persona: Gemini Pro and Flash family for research and analysis; no Claude.",
+    "description": "Analysts & Knowledge Workers persona: Gemini 4 Argon, Neon, Hydrogen and Flash-Lite for research and analysis; no Claude.",
     "approvalType": "auto",
     "environments": [
       "prod"
@@ -222,11 +239,11 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.coding",
-        "value": "gemini-3.1-pro-preview"
+        "value": "gemini-4-argon"
       },
       {
         "name": "routing.model.deep_reasoning",
-        "value": "gemini-3.1-pro-preview"
+        "value": "gemini-4-argon"
       },
       {
         "name": "routing.model.simple",
@@ -234,7 +251,7 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.general",
-        "value": "gemini-3.6-flash"
+        "value": "gemini-4-hydrogen"
       },
       {
         "name": "persona",
@@ -281,11 +298,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.1-pro-preview:*",
+              "resource": "/models/gemini-4-argon:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.1-pro-preview"
+              "model": "gemini-4-argon"
             }
           ],
           "llmTokenQuota": {
@@ -315,11 +332,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.6-flash:*",
+              "resource": "/models/gemini-4-hydrogen:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.6-flash"
+              "model": "gemini-4-hydrogen"
             }
           ],
           "llmTokenQuota": {
@@ -332,11 +349,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.8-flash:*",
+              "resource": "/models/gemini-4-neon:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.8-flash"
+              "model": "gemini-4-neon"
             }
           ],
           "llmTokenQuota": {
@@ -351,7 +368,7 @@ export const DEFAULT_PRODUCTS = {
   "Customer Support and Sales": {
     "name": "Customer Support and Sales",
     "displayName": "Customer Support & Sales",
-    "description": "Customer Support & Sales persona: fast, low-cost models (Gemini Flash-Lite, Gemini Flash, Claude Haiku), with Gemini Pro on /auto only for questions that need deep reasoning.",
+    "description": "Customer Support & Sales persona: fast, low-cost models (Gemini Flash-Lite, Gemini 4 Hydrogen, Claude Haiku), with Gemini 4 Argon on /auto only for questions that need deep reasoning.",
     "approvalType": "auto",
     "environments": [
       "prod"
@@ -379,7 +396,7 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.deep_reasoning",
-        "value": "gemini-3.1-pro-preview"
+        "value": "gemini-4-argon"
       },
       {
         "name": "routing.model.simple",
@@ -387,7 +404,7 @@ export const DEFAULT_PRODUCTS = {
       },
       {
         "name": "routing.model.general",
-        "value": "gemini-3.6-flash"
+        "value": "gemini-4-hydrogen"
       },
       {
         "name": "persona",
@@ -451,11 +468,11 @@ export const DEFAULT_PRODUCTS = {
           "apiSource": "ai-gateway-v1",
           "llmOperations": [
             {
-              "resource": "/models/gemini-3.6-flash:*",
+              "resource": "/models/gemini-4-hydrogen:*",
               "methods": [
                 "POST"
               ],
-              "model": "gemini-3.6-flash"
+              "model": "gemini-4-hydrogen"
             }
           ],
           "llmTokenQuota": {

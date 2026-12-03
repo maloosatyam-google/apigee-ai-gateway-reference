@@ -1,6 +1,5 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 // Loads the repo-root .env / ui/.env and supplies the deployment values used below.
 import { APIGEE_BASE_PROD, APIGEE_ORG as CONFIG_ORG, SSO_USER_EMAIL, PERSONA_APP_DEVELOPER } from '../server/deployConfig.js';
 
@@ -700,9 +699,8 @@ describe('2. Apigee AI Gateway - Live Vertex AI (Gemini)', { concurrency: 1 }, (
   });
 });
 
-// The MCP scenarios assert the prod `mcp` proxy (runtime only - its source directory was
-// renamed to apigee/proxies/bigquery-mcp in 9a6f913, so the deployed revision is not in the repo).
-// Dev runs a separate, drifted `mcp-dev` proxy with no source in this repo - another
+// The MCP scenarios assert the UI-managed prod `mcp` proxy (runtime only - its source is
+// managed in the Apigee UI, not in this repo). Dev runs a separate `mcp-dev` proxy - another
 // reason dev is never a live-test target (see the top of this file).
 describe('3. Apigee Tools Gateway - Live MCP Backend (prod)', () => {
   // JSON-RPC helper for the prod /mcp proxy. Returns { status, data } (data null if not JSON).
@@ -792,27 +790,6 @@ describe('3. Apigee Tools Gateway - Live MCP Backend (prod)', () => {
     assert.strictEqual(body.error, 'REFUND_LIMIT');
     assert.strictEqual(body.limit, 50);
   });
-
-  it('🎫 Scenario: Support & Sales may only create ServiceNow incidents (approval requests), not list or update them', async () => {
-    const snow = async (method, params, id) => {
-      const res = await fetch(`${DIRECT_APIGEE_HOST}/servicenow/mcp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'x-apikey': SALES_KEY },
-        body: JSON.stringify({ jsonrpc: '2.0', method, id, params }),
-      });
-      const text = await res.text();
-      // The ServiceNow MCP server may answer as an SSE frame ("data: {...}").
-      const json = text.split('\n').map((l) => l.replace(/^data:\s*/, '').trim()).find((l) => l.startsWith('{'));
-      let data = null;
-      try { data = json ? JSON.parse(json) : null; } catch { /* fault bodies */ }
-      return { status: res.status, data, text };
-    };
-    const list = await snow('tools/list', {}, 108);
-    assert.strictEqual(list.status, 200, `ServiceNow tools/list expected 200, got ${list.status}: ${list.text.slice(0, 200)}`);
-    assert.deepStrictEqual(list.data.result.tools.map((t) => t.name), ['createIncident']);
-    const denied = await snow('tools/call', { name: 'listIncidents', arguments: {} }, 109);
-    assert.strictEqual(denied.status, 401, `listIncidents expected 401, got ${denied.status}: ${denied.text.slice(0, 200)}`);
-  });
 });
 
 describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrency: 1 }, () => {
@@ -842,7 +819,7 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
     assert.ok(data.candidates && data.candidates.length > 0, 'Should return candidate content');
   });
 
-  it('🧠 Scenario: Deep Reasoning prompt auto-routes to Gemini 3.1 Pro Preview (high cost tier)', async () => {
+  it('🧠 Scenario: Deep Reasoning prompt auto-routes to Gemini 4 Argon (high cost tier)', async () => {
     const res = await fetchWithRetry(getAutoUrl(), {
       method: 'POST',
       headers: {
@@ -862,7 +839,7 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
 
     assert.strictEqual(res.status, 200, `Expected 200 OK, got ${res.status}`);
     assert.strictEqual(res.headers.get('x-auto-routed'), 'true');
-    assert.strictEqual(res.headers.get('x-gateway-model'), 'gemini-3.1-pro-preview');
+    assert.strictEqual(res.headers.get('x-gateway-model'), 'gemini-4-argon');
     assert.strictEqual(res.headers.get('x-gateway-provider'), 'google');
     assert.strictEqual(res.headers.get('x-gateway-cost-tier'), 'high');
 
@@ -870,7 +847,7 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
     assert.ok(data.candidates && data.candidates.length > 0);
   });
 
-  it('🧠 Scenario: Coding prompt auto-routes to Gemini 4 Argon on Vertex (google / high cost tier)', async () => {
+  it('🧠 Scenario: Coding prompt auto-routes to Gemini 4 Carbon on Vertex (google / high cost tier)', async () => {
     const res = await fetchWithRetry(getAutoUrl(), {
       method: 'POST',
       headers: {
@@ -890,7 +867,7 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
 
     assert.strictEqual(res.status, 200, `Expected 200 OK, got ${res.status}`);
     assert.strictEqual(res.headers.get('x-auto-routed'), 'true');
-    assert.strictEqual(res.headers.get('x-gateway-model'), 'gemini-4-argon');
+    assert.strictEqual(res.headers.get('x-gateway-model'), 'gemini-4-carbon');
     assert.strictEqual(res.headers.get('x-gateway-provider'), 'google');
     assert.strictEqual(res.headers.get('x-gateway-cost-tier'), 'high');
 
@@ -899,10 +876,10 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
   });
 
   it('🛡️ Scenario: Bearer JWT identity correctly extracts email and executes /auto routing', async () => {
-    // Generate valid 3-part base64url RS256 token
+    // Generate valid 3-part base64url RS256 token using TEST_EMAIL so analytics stay attributed to the real test user
     const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
     const header = b64({ alg: 'RS256', typ: 'JWT' });
-    const payload = b64({ sub: 'auto-tester-007', email: 'autoroute.tester@example.com', name: 'Auto Route Tester' });
+    const payload = b64({ sub: TEST_EMAIL, email: TEST_EMAIL, name: TEST_EMAIL.split('@')[0] });
     const sig = Buffer.from('dummysignature12345678901234567890').toString('base64url');
     const testJwt = `${header}.${payload}.${sig}`;
 
@@ -954,116 +931,43 @@ describe('4. Apigee AI Gateway - Intelligent Auto-Routing (/auto)', { concurrenc
       assert.ok(Number(gt.costUsd) > 0, `${label}: expected costUsd > 0, got ${gt.costUsd}`);
     }
   });
-});
 
-// Industry packs: each pack (industries/<id>.json) has its own Apigee MCP proxy (/<id>/mcp,
-// generated by apigee/scripts/gen_industry_mcp.py) in front of the private Cloud Run service
-// industry-apis. These call Apigee directly: the UI's local proxy routes come in Phase 2.
-// Every pack in industries/ (INDUSTRY_PACKS_LIVE=banking,education narrows the run).
-const INDUSTRY_PACK_IDS = (process.env.INDUSTRY_PACKS_LIVE || '').split(',').map((s) => s.trim()).filter(Boolean);
-const INDUSTRY_PACKS = readdirSync(new URL('../../industries/', import.meta.url))
-  .filter((f) => f.endsWith('.json'))
-  .map((f) => JSON.parse(readFileSync(new URL(`../../industries/${f}`, import.meta.url), 'utf8')))
-  .filter((p) => !INDUSTRY_PACK_IDS.length || INDUSTRY_PACK_IDS.includes(p.id));
-
-for (const pack of INDUSTRY_PACKS) {
-  describe(`5. Industry pack: ${pack.label} MCP via Apigee (${pack.proxy}, prod)`, { concurrency: 1 }, () => {
-    const url = `${DIRECT_APIGEE_HOST}${pack.basePath}`;
-    const rpc = async (key, method, params = {}, id = Date.now()) => {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'x-apikey': key },
-        body: JSON.stringify({ jsonrpc: '2.0', method, id, params }),
-      });
-      const text = await res.text();
-      let data = null;
-      try { data = JSON.parse(text); } catch { /* fault bodies may not be JSON-RPC */ }
-      return { status: res.status, data, text, headers: res.headers };
-    };
-    const toolText = (data) => JSON.parse(data.result.content[0].text);
-    const names = (persona) => pack.tools.filter((t) => t.persona === persona).map((t) => t.name);
-    const bySlot = (slot) => pack.tools.find((t) => t.slot === slot).name;
-    const { limit, story } = pack;
-
-    it(`🔧 tools/list is filtered per persona product (${pack.personas.ops.label} vs ${pack.personas.insights.label})`, async () => {
-      const ops = await rpc(SALES_KEY, 'tools/list', {}, 501);
-      assert.strictEqual(ops.status, 200, `ops tools/list expected 200, got ${ops.status}: ${ops.text.slice(0, 200)}`);
-      assert.deepStrictEqual(ops.data.result.tools.map((t) => t.name).sort(), names('ops').sort());
-      const ins = await rpc(LOANS_KEY, 'tools/list', {}, 502);
-      assert.strictEqual(ins.status, 200, `insights tools/list expected 200, got ${ins.status}`);
-      assert.deepStrictEqual(ins.data.result.tools.map((t) => t.name).sort(), names('insights').sort());
+  it('🔐 Persona entitlements: Gemini 4 Neon (Eng & Analysts) and Claude Opus 5.5 (Eng only)', async () => {
+    const callModel = (model, key) => fetchWithRetry(`${vertexBaseUrl}/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-apikey': key,
+        'Authorization': `Bearer ${IDENTITY_JWT}`,
+      },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+        generationConfig: { maxOutputTokens: 16 },
+      }),
     });
 
-    // The money tool's record argument (feeId, invoiceId, ...), and the first Support flow step (a lookup).
-    const idArg = (pack.tools.find((t) => t.name === limit.tool).inputSchema.required || []).find((k) => k !== limit.argument);
-    const lookupPreset = pack.mcpPresets.find((p) => p.id === pack.mcpPersonaFlows.support[0].id);
+    const neonEng = await callModel('gemini-4-neon', ADMIN_KEY);
+    assert.strictEqual(neonEng.status, 200, `Engineering & IT -> gemini-4-neon expected 200, got ${neonEng.status}`);
+    assert.strictEqual(neonEng.headers.get('x-gateway-model'), 'gemini-4-neon');
+    assert.strictEqual(neonEng.headers.get('x-gateway-cost-tier'), 'high');
 
-    it(`🛠️ lookup tool returns the story customer (200: ${lookupPreset.toolName})`, async () => {
-      const { status, data, text } = await rpc(SALES_KEY, 'tools/call', { name: lookupPreset.toolName, arguments: lookupPreset.arguments }, 503);
-      assert.strictEqual(status, 200, `expected 200, got ${status}: ${text.slice(0, 200)}`);
-      assert.notStrictEqual(data.result.isError, true);
-      assert.ok(data.result.content[0].text.includes(story.customerName), `expected ${story.customerName} in the result`);
-    });
-
-    it(`✅ ${limit.tool} within the $${limit.max} limit passes the gateway`, async () => {
-      const { status, data, headers } = await rpc(SALES_KEY, 'tools/call', {
-        name: limit.tool, arguments: { [idArg]: story.smallFeeId, [limit.argument]: story.smallFeeAmount, reason: 'Live test: within limit' },
-      }, 504);
-      assert.strictEqual(status, 200, `expected 200, got ${status}`);
-      assert.strictEqual(headers.get('x-gateway-limit'), null);
-      // First run records it; later runs (before a demo reset) get the backend's "already
-      // refunded" error (EXCEEDS_*). Either way the call reached the backend.
-      if (data.result.isError) assert.match(toolText(data).error, /^EXCEEDS_/);
-    });
-
-    for (const [label, id] of [['numeric', 505], ['string', 'live-test-506']]) {
-      it(`🛑 ${limit.tool} over the limit is stopped by Apigee (403 ${limit.code}, ${label} JSON-RPC id)`, async () => {
-        const { status, data, text, headers } = await rpc(SALES_KEY, 'tools/call', {
-          name: limit.tool, arguments: { [idArg]: story.largeFeeId, [limit.argument]: story.largeFeeAmount, reason: 'Live test: over limit' },
-        }, id);
-        assert.strictEqual(status, 403, `expected 403, got ${status}: ${text.slice(0, 300)}`);
-        assert.strictEqual(headers.get('x-gateway-limit'), limit.code);
-        assert.strictEqual(data.id, id, 'JSON-RPC id is echoed with its type');
-        assert.strictEqual(data.result.isError, true);
-        const body = toolText(data);
-        assert.strictEqual(body.error, limit.code);
-        assert.strictEqual(body.limit, limit.max);
-        assert.strictEqual(body.requested, story.largeFeeAmount);
-        assert.strictEqual(body.enforcedBy, 'Apigee');
-      });
+    if (LOANS_KEY) {
+      const neonAnalysts = await callModel('gemini-4-neon', LOANS_KEY);
+      assert.strictEqual(neonAnalysts.status, 200, `Analysts -> gemini-4-neon expected 200, got ${neonAnalysts.status}`);
+      const opusAnalysts = await callModel('claude-opus-5-5', LOANS_KEY);
+      assert.strictEqual(opusAnalysts.status, 401, `Analysts -> claude-opus-5-5 expected 401, got ${opusAnalysts.status}`);
     }
 
-    it('🔓 the Admin product has no business-rule limit', async () => {
-      const { status, data, headers, text } = await rpc(ADMIN_KEY, 'tools/call', {
-        name: limit.tool, arguments: { [idArg]: story.largeFeeId, [limit.argument]: limit.max + 10, reason: 'Live test: admin' },
-      }, 507);
-      assert.strictEqual(status, 200, `expected 200, got ${status}: ${text.slice(0, 200)}`);
-      assert.strictEqual(headers.get('x-gateway-limit'), null);
-      if (data.result.isError) assert.match(toolText(data).error, /^EXCEEDS_/);
-    });
+    const neonSales = await callModel('gemini-4-neon', SALES_KEY);
+    assert.strictEqual(neonSales.status, 401, `Support & Sales -> gemini-4-neon expected 401, got ${neonSales.status}`);
 
-    it('🚫 confidential and PII tools are denied across personas (401)', async () => {
-      const conf = await rpc(SALES_KEY, 'tools/call', { name: bySlot('confidential'), arguments: {} }, 508);
-      assert.strictEqual(conf.status, 401, `ops calling ${bySlot('confidential')} expected 401, got ${conf.status}`);
-      assert.match(conf.text, /InvalidApiKeyForGivenResource/);
-      const pii = await rpc(LOANS_KEY, 'tools/call', { name: bySlot('pii'), arguments: { query: story.customerName.split(' ')[0].toLowerCase() } }, 509);
-      assert.strictEqual(pii.status, 401, `insights calling ${bySlot('pii')} expected 401, got ${pii.status}`);
-    });
+    const opusEng = await callModel('claude-opus-5-5', ADMIN_KEY);
+    assert.strictEqual(opusEng.status, 200, `Engineering & IT -> claude-opus-5-5 expected 200, got ${opusEng.status}`);
+    assert.strictEqual(opusEng.headers.get('x-gateway-provider'), 'anthropic');
+    assert.strictEqual(opusEng.headers.get('x-gateway-cost-tier'), 'high');
 
-    it('⏱️ the forecast tool is rate limited per minute (429)', async () => {
-      const forecast = pack.tools.find((t) => t.slot === 'forecast');
-      const statuses = [];
-      for (let i = 0; i < forecast.quotaPerMin + 2 && !statuses.includes(429); i++) {
-        statuses.push((await rpc(LOANS_KEY, 'tools/call', { name: forecast.name, arguments: {} }, 510 + i)).status);
-      }
-      assert.ok(statuses.includes(429), `expected a 429 within ${forecast.quotaPerMin + 2} calls, got ${statuses.join(', ')}`);
-      assert.ok(statuses.filter((s) => s === 200).length <= forecast.quotaPerMin, `at most ${forecast.quotaPerMin} calls succeed: ${statuses.join(', ')}`);
-    });
-
-    it('🚪 methods outside the MCP allowlist are refused (400)', async () => {
-      const { status } = await rpc(SALES_KEY, 'resources/list', {}, 520);
-      assert.strictEqual(status, 400);
-    });
+    const opusSales = await callModel('claude-opus-5-5', SALES_KEY);
+    assert.strictEqual(opusSales.status, 401, `Support & Sales -> claude-opus-5-5 expected 401, got ${opusSales.status}`);
   });
-}
+});
 

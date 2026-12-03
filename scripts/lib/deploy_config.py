@@ -50,8 +50,6 @@ class _Config:
         self.PERSONA_APP_DEVELOPER = _env("PERSONA_APP_DEVELOPER", self.DEMO_ADMIN_EMAIL)
         self.UI_MGMT_SA = _env("UI_MGMT_SA", f"apigee-ui-mgmt-sa@{self.GCP_PROJECT_ID}.iam.gserviceaccount.com")
         self.PROXY_SA = _env("PROXY_SA", f"ai-client@{self.GCP_PROJECT_ID}.iam.gserviceaccount.com")
-        run = (lambda s: f"https://{s}-{self.GCP_PROJECT_NUMBER}.{self.GCP_REGION}.run.app") if self.GCP_PROJECT_NUMBER else (lambda s: "")
-        self.INDUSTRY_APIS_URL = _env("INDUSTRY_APIS_URL", run("industry-apis"))
 
     @property
     def persona_app_developers(self):

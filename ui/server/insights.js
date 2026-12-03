@@ -15,10 +15,16 @@
  * set by the server from the caller's identity and overrides whatever `user`
  * the model asked for, so a user can never read someone else's data by asking.
  */
-import { statsTimeRange } from './agentAnalytics.js';
 import { buildToolsAnalytics, toolsStatsUrl } from './toolsAnalytics.js';
 import { buildToolLogs, parseToolLogEntry, toolLogsFilter } from './toolLogs.js';
 import { GCP_PROJECT_ID, APIGEE_ORG } from './deployConfig.js';
+
+export function statsTimeRange(hours, now = new Date()) {
+  const start = new Date(now.getTime() - hours * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return `${fmt(start)}~${fmt(now)}`;
+}
 
 export const AI_PROXY = 'ai-gateway-v1';
 export const INSIGHT_RANGES = { '1h': 1, '24h': 24, '7d': 168, '30d': 720 };

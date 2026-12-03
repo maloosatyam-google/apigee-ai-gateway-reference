@@ -10,17 +10,12 @@ Base paths come from each proxy's `HTTPProxyConnection`:
 | Gateway | Bundle | `BasePath` | Public URL |
 | --- | --- | --- | --- |
 | AI Gateway | `ai-gateway-v1` | `/ai/v1` | `https://api.example.com/ai/v1` |
-| LLM Passthrough *(Agent Showcase baseline: key check, analytics and logs only; no governance)* | `llm-passthrough-v1` | `/passthrough/v1` | `https://api.example.com/passthrough/v1/models/gemini-*:generateContent` |
 | Tools Gateway (MCP) | `mcp` *(UI-managed; source not in this repo)* | `/mcp` | `https://api.example.com/mcp` |
 | OAuth PRM (MCP) | `mcp` *(UI-managed)* | `/.well-known/oauth-protected-resource/mcp` | same host |
-| BigQuery MCP | `bigquery-mcp` | `/bigquery/mcp` | `https://api.example.com/bigquery/mcp` |
-| ServiceNow MCP | `servicenow-mcp` | `/servicenow/mcp` | `https://api.example.com/servicenow/mcp` |
 | Customer Service REST *(private — MCP server only)* | `customer-service-v1` | `/customer-service/v1` | same host; **403** `NOT_INTERNAL` for direct calls |
 | Business Insights REST *(private — MCP server only)* | `business-insights-v1` | `/business-insights/v1` | same host; **403** `NOT_INTERNAL` for direct calls |
 
-Source: [default.xml#L272-L275](../apigee/proxies/ai-gateway-v1/apiproxy/proxies/default.xml#L272-L275),
-[bigquery-mcp/default.xml](../apigee/proxies/bigquery-mcp/apiproxy/proxies/default.xml#L4),
-[servicenow-mcp/default.xml](../apigee/proxies/servicenow-mcp/apiproxy/proxies/default.xml#L4).
+Source: [default.xml#L272-L275](../apigee/proxies/ai-gateway-v1/apiproxy/proxies/default.xml#L272-L275).
 
 The `mcp` proxy used by the Customer Service / Business Insights / Enterprise Tools products
 is created, edited and deployed in the Apigee UI; its source is not in this repo. Deploying a
@@ -38,10 +33,8 @@ Two governed capabilities share a single credential per persona:
    (`/models/{model}:generateContent` and `/auto`),
    identity attribution, Model Armor, semantic caching, LLM token quotas,
    prepaid-wallet monetization.
-2. **Tools Gateways** (MCP JSON-RPC 2.0 with tool-level RBAC and per-operation
-   quotas): `mcp` at `/mcp` (Customer Service / Business Insights tools; managed in the Apigee UI),
-   `bigquery-mcp` at `/bigquery/mcp` and `servicenow-mcp` at `/servicenow/mcp` (repo-managed;
-   both enforce a JSON-RPC method allowlist via `RF-MethodNotAllowed` — see [§2.7](#27-mcp-products--per-operation-call-quotas)).
+2. **Tools Gateway** (MCP JSON-RPC 2.0 with tool-level RBAC and per-operation
+   quotas): `mcp` at `/mcp` (Customer Service / Business Insights tools; managed in the Apigee UI — see [§2.7](#27-mcp-products--per-operation-call-quotas)).
 
 ### The unified single-key pattern
 
@@ -70,8 +63,6 @@ flowchart TD
     subgraph Gateways ["Apigee Gateways"]
         AIGateway["ai-gateway-v1 (/ai/v1)"]
         MCPGateway["mcp (/mcp, UI-managed)"]
-        BQGateway["bigquery-mcp (/bigquery/mcp)"]
-        SNGateway["servicenow-mcp (/servicenow/mcp)"]
     end
 
     subgraph Rest ["Private REST APIs (Cloud Run)"]
@@ -85,7 +76,6 @@ flowchart TD
 
     EngTier & AnaTier & SupTier --> AIGateway
     EntMCP & CsMCP & BiMCP --> MCPGateway
-    EntMCP --> BQGateway & SNGateway
     MCPGateway -- "JSON-RPC to REST" --> CSProxy & BIProxy
 ```
 
@@ -99,27 +89,24 @@ Product definitions live in
 > [!IMPORTANT]
 > **No product uses the classic top-level `quota` field.** The three persona AI products use
 > `llmOperationGroup.operationConfigs[].llmTokenQuota` (token-based, per model).
-> The five MCP products use `payloadOperationGroup.operationConfigs[].quota`
+> The three MCP products use `payloadOperationGroup.operationConfigs[].quota`
 > (call-count based, per JSON-RPC operation).
 
 | File | `name` | Group type | `apiSource` | Attributes |
 | --- | --- | --- | --- | --- |
-| [engineering_and_it.json](../apigee/products/engineering_and_it.json) | Engineering and IT | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Engineering & IT`, `developer.budget.limit=20000000` ($20/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=gemini-4-argon`, `routing.model.deep_reasoning=gemini-3.1-pro-preview`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-3.6-flash` |
-| [analysts_and_knowledge_workers.json](../apigee/products/analysts_and_knowledge_workers.json) | Analysts and Knowledge Workers | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Analysts & Knowledge Workers`, `developer.budget.limit=10000000` ($10/mo), `.interval=1`, `.timeunit=month`, `routing.model.{coding,deep_reasoning}=gemini-3.1-pro-preview`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-3.6-flash` |
-| [customer_support_and_sales.json](../apigee/products/customer_support_and_sales.json) | Customer Support and Sales | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Customer Support & Sales`, `developer.budget.limit=5000000` ($5/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=claude-haiku-5-5`, `routing.model.deep_reasoning=gemini-3.1-pro-preview`, `routing.model.general=gemini-3.6-flash`, `routing.model.simple=gemini-3.5-flash-lite` |
+| [engineering_and_it.json](../apigee/products/engineering_and_it.json) | Engineering and IT | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Engineering & IT`, `developer.budget.limit=20000000` ($20/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=gemini-4-carbon`, `routing.model.deep_reasoning=gemini-4-argon`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-4-hydrogen` |
+| [analysts_and_knowledge_workers.json](../apigee/products/analysts_and_knowledge_workers.json) | Analysts and Knowledge Workers | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Analysts & Knowledge Workers`, `developer.budget.limit=10000000` ($10/mo), `.interval=1`, `.timeunit=month`, `routing.model.{coding,deep_reasoning}=gemini-4-argon`, `routing.model.simple=gemini-3.5-flash-lite`, `routing.model.general=gemini-4-hydrogen` |
+| [customer_support_and_sales.json](../apigee/products/customer_support_and_sales.json) | Customer Support and Sales | `llmOperationGroup` | `ai-gateway-v1` | `access=private`, `persona=Customer Support & Sales`, `developer.budget.limit=5000000` ($5/mo), `.interval=1`, `.timeunit=month`, `routing.model.coding=claude-haiku-5-5`, `routing.model.deep_reasoning=gemini-4-argon`, `routing.model.general=gemini-4-hydrogen`, `routing.model.simple=gemini-3.5-flash-lite` |
 | [customer_service_tools_mcp.json](../apigee/products/customer_service_tools_mcp.json) | Customer Service Tools MCP | `payloadOperationGroup` | `mcp` | `access=private` |
 | [business_insights_tools_mcp.json](../apigee/products/business_insights_tools_mcp.json) | Business Insights Tools MCP | `payloadOperationGroup` | `mcp` | `access=private` |
-| [enterprise_tools_mcp.json](../apigee/products/enterprise_tools_mcp.json) | Enterprise Tools MCP | `payloadOperationGroup` | `mcp`, `bigquery-mcp`, `servicenow-mcp` | `access=private` |
-| [bigquery_tools_mcp.json](../apigee/products/bigquery_tools_mcp.json) | BigQuery Tools MCP | `payloadOperationGroup` | `bigquery-mcp` | `access=private` |
-| [servicenow_tools_mcp.json](../apigee/products/servicenow_tools_mcp.json) | ServiceNow Tools MCP | `payloadOperationGroup` | `servicenow-mcp` | `access=private` |
-| [llm_passthrough.json](../apigee/products/llm_passthrough.json) | LLM Passthrough | `operationGroup` (`POST /models/**`) | `llm-passthrough-v1` | `access=private`; on every Unified Admin app (`ADMIN_APP_PRODUCTS`); no quota, budget or rate plan |
+| [enterprise_tools_mcp.json](../apigee/products/enterprise_tools_mcp.json) | Enterprise Tools MCP | `payloadOperationGroup` | `mcp` | `access=private` |
 
 Products carry no `tier` or `domain` attributes. Auto-routing reads the `routing.model.*`
 attributes ([§5](#auto-routing-decisions)); MCP tool access comes from the credential's
 product grants.
 
-All products declare `approvalType: auto`. The five MCP products are bound to
-`environments: ["dev", "prod"]`. The three persona AI products are bound to
+All products declare `approvalType: auto`. The three MCP products are bound to
+`environments: ["dev", "prod"]` (with `<name> Dev` sandbox clones pinned to `["dev"]` for Admin Console and Ask Apigee testing). The three persona AI products are bound to
 **`["prod"]` only**. Ask Apigee edits a separate Dev clone of each
 (`<name> Dev`, displayName `<displayName> (Dev)`, bound to `["dev"]`); changes there do not
 affect what a prod key is entitled to.
@@ -131,7 +118,7 @@ affect what a prod key is entitled to.
 
 ### 2.1 Engineering & IT — per-model token quotas
 
-**8 `operationConfigs` covering 7 distinct models** (`auto` has two: the exact `/auto`
+**9 `operationConfigs` covering 8 distinct models** (`auto` has two: the exact `/auto`
 and `/auto:*` for `/auto:generateContent`; see [§2.4](#24-resource-patterns-and-glob-semantics)). Every `operationConfig` carries exactly **one** `llmOperation` and its own
 `llmTokenQuota`; the Management API rejects more with
 `Operations must contain exactly one entity`, and rejects a config with none at all with
@@ -143,14 +130,15 @@ and `/auto:*` for `/auto:generateContent`; see [§2.4](#24-resource-patterns-and
 | 1 | `/auto` | `auto` | 100000 | 1 minute |
 | 2 | `/auto:*` | `auto` | 100000 | 1 minute |
 | 3 | `/models/gemini-3.5-flash-lite:*` | `gemini-3.5-flash-lite` | 10000 | 1 minute |
-| 4 | `/models/gemini-3.6-flash:*` | `gemini-3.6-flash` | 10000 | 1 minute |
-| 5 | `/models/gemini-3.1-pro-preview:*` | `gemini-3.1-pro-preview` | 10000 | 1 minute |
+| 4 | `/models/gemini-4-hydrogen:*` | `gemini-4-hydrogen` | 10000 | 1 minute |
+| 5 | `/models/gemini-4-carbon:*` | `gemini-4-carbon` | 10000 | 1 minute |
 | 6 | **`/models/claude-haiku-5-5:*`** | `claude-haiku-5-5` | **300** | 1 minute |
 | 7 | `/models/gemini-4-argon:*` | `gemini-4-argon` | 10000 | 1 minute |
-| 8 | `/models/gemini-3.8-flash:*` | `gemini-3.8-flash` | 10000 | 1 minute |
+| 8 | `/models/gemini-4-neon:*` | `gemini-4-neon` | 10000 | 1 minute |
+| 9 | `/models/claude-opus-5-5:*` | `claude-opus-5-5` | 10000 | 1 minute |
 
 Source: [engineering_and_it.json](../apigee/products/engineering_and_it.json).
-Engineering & IT is entitled to **every** model and is the only persona with Gemini 4 Argon. It is the
+Engineering & IT is entitled to **every** model and is the only persona with Gemini 4 Carbon and Claude Opus 5.5. It is the
 AI product on every per-SSO-user `Unified Admin <handle> App`.
 
 ### 2.2 Analysts & Knowledge Workers — per-model token quotas
@@ -162,13 +150,13 @@ AI product on every per-SSO-user `Unified Admin <handle> App`.
 | --- | --- | --- | --- | --- |
 | 1 | `/auto` | `auto` | 60000 | 1 minute |
 | 2 | `/auto:*` | `auto` | 60000 | 1 minute |
-| 3 | `/models/gemini-3.1-pro-preview:*` | `gemini-3.1-pro-preview` | 5000 | 1 minute |
+| 3 | `/models/gemini-4-argon:*` | `gemini-4-argon` | 5000 | 1 minute |
 | 4 | `/models/gemini-3.5-flash-lite:*` | `gemini-3.5-flash-lite` | 5000 | 1 minute |
-| 5 | `/models/gemini-3.6-flash:*` | `gemini-3.6-flash` | 5000 | 1 minute |
-| 6 | `/models/gemini-3.8-flash:*` | `gemini-3.8-flash` | 5000 | 1 minute |
+| 5 | `/models/gemini-4-hydrogen:*` | `gemini-4-hydrogen` | 5000 | 1 minute |
+| 6 | `/models/gemini-4-neon:*` | `gemini-4-neon` | 5000 | 1 minute |
 
 Source: [analysts_and_knowledge_workers.json](../apigee/products/analysts_and_knowledge_workers.json).
-Gemini only: **no Opus and no Haiku**. An Analysts key calling `claude-opus-5-5`
+Gemini only: **no Opus, no Carbon, and no Haiku**. An Analysts key calling `claude-opus-5-5`
 or `claude-haiku-5-5` is rejected by `VA-VerifyAPIKey`. Bound to the
 `Unified Loans App`.
 
@@ -181,11 +169,11 @@ or `claude-haiku-5-5` is rejected by `VA-VerifyAPIKey`. Bound to the
 | 1 | `/auto` | `auto` | 40000 | 2 minutes |
 | 2 | `/auto:*` | `auto` | 40000 | 2 minutes |
 | 3 | `/models/gemini-3.5-flash-lite:*` | `gemini-3.5-flash-lite` | 2000 | 1 minute |
-| 4 | `/models/gemini-3.6-flash:*` | `gemini-3.6-flash` | 2000 | 1 minute |
+| 4 | `/models/gemini-4-hydrogen:*` | `gemini-4-hydrogen` | 2000 | 1 minute |
 | 5 | **`/models/claude-haiku-5-5:*`** | `claude-haiku-5-5` | **300** | 1 minute |
 
 Source: [customer_support_and_sales.json](../apigee/products/customer_support_and_sales.json).
-Flash-Lite, Flash and Haiku only. Bound to the `Unified Sales App`.
+Flash-Lite, Hydrogen and Haiku only. Bound to the `Unified Sales App`.
 
 > [!IMPORTANT]
 > `claude-haiku-5-5` is capped at **300 tokens / minute** on both personas that carry it
@@ -297,8 +285,7 @@ The UI model dropdown offers it, tagged `Restricted (Not Entitled)`, for the
 | `tools/call/runForecast` | — | **2 / 1 min** | 2 / 1 min |
 
 Operations absent from a product are not granted: they are hidden from `tools/list` and
-rejected on `tools/call`. Enterprise Tools MCP also carries every BigQuery MCP and
-ServiceNow MCP tool. Customer Service Tools MCP and Business Insights Tools MCP are created by
+rejected on `tools/call`. Customer Service Tools MCP, Business Insights Tools MCP, and Enterprise Tools MCP are created by
 [provision_business_products.py](../apigee/scripts/provision_business_products.py)
 and kept in sync by
 [provision_unified_credentials.py](../apigee/scripts/provision_unified_credentials.py).
@@ -310,25 +297,10 @@ and kept in sync by
 > [customer-service.yaml](../apigee/specs/customer-service.yaml),
 > [business-insights.yaml](../apigee/specs/business-insights.yaml)).
 > Those REST proxies are private (**403** `NOT_INTERNAL` unless called by the Apigee MCP server)
-> and refuse `issueRefund` over $50 with **403** `REFUND_LIMIT` for every persona. Test MCP in
+> and refuse `issueRefund` over $50 with **403** `REFUND_LIMIT` for keys on Customer Service Tools MCP. Test MCP in
 > prod: the dev `mcp-dev` proxy has no governance policies. POST tools take
 > their JSON body under `<operationId>Body` (`issueRefundBody`, `createSupportCaseBody`,
 > `runForecastBody`); flat arguments return JSON-RPC **-32602**.
-
-#### JSON-RPC method allowlist (`bigquery-mcp`, `servicenow-mcp`)
-
-The MCP products define only `tools/list` and `tools/call/<tool>` operations. The
-repo-managed `bigquery-mcp` and `servicenow-mcp` bundles run `RF-MethodNotAllowed` between
-`PP-MCP` and `VA-VerifyAPIKey`:
-
-| JSON-RPC method | Key required | Outcome |
-| --- | --- | --- |
-| `tools/list`, `tools/call` | **Yes** (`VA-VerifyAPIKey` + `Q-Limit`) | Forwarded |
-| `initialize`, `ping`, `notifications/*` | No (keyless MCP handshake) | Forwarded |
-| anything else (`resources/*`, `prompts/*`, …) | — | **400** `{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"Method not allowed by gateway"}}` |
-
-`OPTIONS` preflight requests are not checked against the allowlist. The UI-managed `mcp`
-proxy is configured in the Apigee UI and is not covered by repo sources.
 
 ---
 
@@ -460,12 +432,13 @@ What the committed product configuration and policy source authorise:
 | Invocation | Engineering & IT (`admin`) | Analysts & Knowledge Workers (`loans_agent`) | Customer Support & Sales (`sales_agent`) | Enforcing policy |
 | --- | --- | --- | --- | --- |
 | `gemini-3.5-flash-lite` | allowed, 10000 tok/min | allowed, 5000 tok/min | allowed, 2000 tok/min | `VA-VerifyAPIKey` |
-| `gemini-3.6-flash` | allowed, 10000 tok/min | allowed, 5000 tok/min | allowed, 2000 tok/min | `VA-VerifyAPIKey` |
-| `gemini-3.8-flash` | allowed, 10000 tok/min | allowed, 5000 tok/min | **not in product** → 401 | `VA-VerifyAPIKey` |
-| `gemini-2.5-flash` | **retired — 401** | **retired — 401** | **retired — 401** | `VA-VerifyAPIKey` (entitled by no product) |
+| `gemini-4-hydrogen` | allowed, 10000 tok/min | allowed, 5000 tok/min | allowed, 2000 tok/min | `VA-VerifyAPIKey` |
+| `gemini-4-neon` | allowed, 10000 tok/min | allowed, 5000 tok/min | **not in product** → 401 | `VA-VerifyAPIKey` |
+| `gemini-4-argon` | allowed, 10000 tok/min | allowed, 5000 tok/min | **not in product** → 401 | `VA-VerifyAPIKey` |
+| `gemini-4-carbon` | allowed, 10000 tok/min | **not in product** → 401 | **not in product** → 401 | `VA-VerifyAPIKey` |
+| `claude-opus-5-5` | allowed, 10000 tok/min | **not in product** → 401 | **not in product** → 401 | `VA-VerifyAPIKey` |
 | `claude-haiku-5-5` | allowed, **300 tok/min** (demo cap) | **not in product** → 401 | allowed, **300 tok/min** (demo cap) | `VA-VerifyAPIKey` + `LTQ-TokenEnforce` (429) |
-| `gemini-3.1-pro-preview` | allowed, 10000 tok/min | allowed, 5000 tok/min | **not in product** → 401 | `VA-VerifyAPIKey` |
-| `gemini-4-argon` | allowed, 10000 tok/min | **not in product** → 401 | **not in product** → 401 | `VA-VerifyAPIKey` |
+| `gemini-2.5-flash` | **retired — 401** | **retired — 401** | **retired — 401** | `VA-VerifyAPIKey` (entitled by no product) |
 | `gemini-2.5-pro` | **not in any product** → 401 | **not in any product** → 401 | **not in any product** → 401 | `VA-VerifyAPIKey` |
 | `auto` (`/auto`, `/auto:generateContent`; equal quota on each) | allowed, 100000 tok/min | allowed, 60000 tok/min | allowed, 40000 tok / 2 min | `VA-VerifyAPIKey` + `SC-ModelRouter` + `JS-AutoRouting` |
 | Monthly budget (`developer.budget.limit`) | $20 (`20000000`) | $10 (`10000000`) | $5 (`5000000`) | `QC-EnforceBudgetLimit` + `RF-BudgetExceeded` (429) |
@@ -515,10 +488,10 @@ resolves to decides the model.
 
 | Router category | Engineering & IT | Analysts & Knowledge Workers | Customer Support & Sales |
 | --- | --- | --- | --- |
-| `coding` | `gemini-4-argon` (provider `google`) | `gemini-3.1-pro-preview` | `claude-haiku-5-5` (provider `anthropic`) |
-| `deep_reasoning` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` | `gemini-3.1-pro-preview` |
+| `coding` | `gemini-4-carbon` (provider `google`) | `gemini-4-argon` | `claude-haiku-5-5` (provider `anthropic`) |
+| `deep_reasoning` | `gemini-4-argon` | `gemini-4-argon` | `gemini-4-argon` |
 | `simple` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
-| `general` | `gemini-3.6-flash` | `gemini-3.6-flash` | `gemini-3.6-flash` |
+| `general` | `gemini-4-hydrogen` | `gemini-4-hydrogen` | `gemini-4-hydrogen` |
 
 To change which model a persona gets for a category, edit that product's `routing.model.*`
 attribute; no code change is needed. Every model the router can select is entitled in the
@@ -652,11 +625,12 @@ USD per 1M tokens (entries for models no product entitles are omitted here):
 | --- | --- | --- |
 | `gemini-2.5-flash` *(retired; rate kept for historical analytics)* | 0.30 | 2.50 |
 | `gemini-3.5-flash-lite` | 0.30 | 2.50 |
-| `gemini-3.5-flash` | 1.50 | 9.00 |
-| `gemini-3.1-pro-preview` | 2.00 | 12.00 |
+| `gemini-4-hydrogen` | 0.50 | 3.00 |
+| `gemini-4-neon` | 0.75 | 3.75 |
 | `gemini-4-argon` | 2.00 | 10.00 |
+| `gemini-4-carbon` | 2.00 | 12.00 |
 | `claude-haiku-5-5` | 0.10 | 0.50 |
-| `claude-opus-5-5` *(retired from products; kept for historical analytics)* | 4.00 | 20.00 |
+| `claude-opus-5-5` | 4.00 | 20.00 |
 | `default` | 0.15 | 0.60 |
 
 > [!NOTE]
@@ -935,8 +909,8 @@ and `--dev`.
 
 ### 8.3 What provisioning does
 
-1. Syncs all **eight** product JSON files — the three persona AI products plus Enterprise,
-   BigQuery, ServiceNow, Customer Service and Business Insights Tools MCP (`PUT` if the product
+1. Syncs all **six** product JSON files — the three persona AI products plus Enterprise,
+   Customer Service and Business Insights Tools MCP (`PUT` if the product
    exists, else `POST`).
 2. Syncs the **two** repo developer apps under the target developer and captures
    each `consumerKey` (printing only a masked preview to stdout).
@@ -1004,16 +978,16 @@ UI labels below are quoted as they render.
   **Auto Routing**, **Token Limits**, **Semantic Cache**, **Direct LLM**
   ([defaultSettings.ts#L390-L451](../ui/src/services/defaultSettings.ts#L390-L451)).
 - Model dropdown values, in order: `auto`, `gemini-3.5-flash-lite`,
-  `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`, `gemini-2.5-pro`,
-  `claude-haiku-5-5`, `gemini-4-argon`
-  ([defaultSettings.ts#L252-L265](../ui/src/services/defaultSettings.ts#L252-L265)).
-  Each entry renders with a tag: `Intelligent Routing`, `Rate Limited (300 tok/min)`,
-  `Flash Lite`, `Flash`, `Pro Preview`, `Restricted (Not Entitled)`,
-  `Gemini 4 Argon`.
+  `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-argon`, `gemini-4-carbon`,
+  `gemini-2.5-pro`, `claude-opus-5-5`, `claude-haiku-5-5`
+  ([defaultSettings.ts](../ui/src/services/defaultSettings.ts)).
+  Each entry renders with a tag: `Intelligent Routing`, `Flash Lite`,
+  `Gemini 4 Hydrogen`, `Gemini 4 Neon`, `Gemini 4 Argon`, `Gemini 4 Carbon`,
+  `Restricted (Not Entitled)`, `Claude Opus 5.5`, `Rate Limited (300 tok/min)`.
 
 > [!NOTE]
 > Not every dropdown entry is usable by every persona.
-> `gemini-4-argon` is Engineering & IT only; `gemini-3.1-pro-preview` is not
+> `gemini-4-carbon` and `claude-opus-5-5` are Engineering & IT only; `gemini-4-argon` and `gemini-4-neon` are not
 > in Customer Support & Sales; `claude-haiku-5-5` is not in Analysts & Knowledge
 > Workers; and `gemini-2.5-pro` is entitled by no product at all. Select one on a
 > persona that lacks it (or `gemini-2.5-pro` on any key) to demonstrate an entitlement
@@ -1046,17 +1020,17 @@ UI labels below are quoted as they render.
 
 1. Switch persona to **Customer Support & Sales**, select `gemini-3.5-flash-lite`, send
    any prompt → **HTTP 200**. The trace viewer shows prompt/candidate tokens and cost headers.
-2. Still as **Customer Support & Sales**, switch to `gemini-4-argon` and send.
+2. Still as **Customer Support & Sales**, switch to `gemini-4-carbon` and send.
    `Customer Support and Sales` has no operation matching
-   `/models/gemini-4-argon:*`, so `VA-VerifyAPIKey` rejects with **HTTP 401**
+   `/models/gemini-4-carbon:*`, so `VA-VerifyAPIKey` rejects with **HTTP 401**
    (`InvalidApiKeyForGivenResource`). Switching to **Analysts & Knowledge Workers** gives
-   the same 401 for Argon (that product tops out at `gemini-3.1-pro-preview`).
+   the same 401 for Carbon (that product tops out at `gemini-4-argon`).
 3. Switch persona to **Engineering & IT** and resend. `Engineering and IT` grants
-   `/models/gemini-4-argon:*` explicitly → **HTTP 200**.
+   `/models/gemini-4-carbon:*` explicitly → **HTTP 200**.
 4. Run the stronger variant: the **Unauthorized** chip's step-2 preset
    *"Unauthorized Model: Entitlement Block (401)"* (`model-forbidden`, badge
    `Restricted Model`) forces `activeUser: 'admin'` and `model: 'gemini-2.5-pro'`
-   ([defaultSettings.ts#L347-L360](../ui/src/services/defaultSettings.ts#L347-L360)).
+   ([defaultSettings.ts](../ui/src/services/defaultSettings.ts)).
    `gemini-2.5-pro` is entitled by **no** product, so even the strongest credential in
    the demo is rejected at `VA-VerifyAPIKey` — see [§2.6](#26-gemini-25-pro--the-unentitled-model).
 
@@ -1069,24 +1043,24 @@ UI labels below are quoted as they render.
    Confirm via the `x-auto-routed: true` and `x-gateway-model` response headers.
 3. Send the deep-reasoning preset *"Evaluate the architectural trade-offs and benchmark
    performance between asynchronous event streaming versus synchronous gRPC
-   microservices."* → routed to `gemini-3.1-pro-preview`.
+   microservices."* → routed to `gemini-4-argon`.
 4. Send the coding preset *"Write a Python function to validate JWT tokens and decode
-   user claims."* → routed to `gemini-4-argon`.
+   user claims."* → routed to `gemini-4-carbon`.
 5. Switch persona and resend the coding prompt: on **Analysts & Knowledge Workers** it routes to
-   `gemini-3.1-pro-preview` instead of Argon; on **Customer Support & Sales** it routes to
-   `claude-haiku-5-5`. The deep-reasoning prompt goes to `gemini-3.1-pro-preview` on
+   `gemini-4-argon` instead of Carbon; on **Customer Support & Sales** it routes to
+   `claude-haiku-5-5`. The deep-reasoning prompt goes to `gemini-4-argon` on
    all three personas: Customer Support & Sales uses fast, low-cost models for everything
-   else and Pro only for questions that need deep reasoning (Agent Showcase scenario 8).
+   else and Argon only for questions that need deep reasoning.
 6. Talking point: entitlement-aware routing with no client code change.
 
 ### Act 5 — Semantic caching
 
 1. As **Engineering & IT**, click the **Semantic Cache** chip (badge `Miss → Hit`). It sets
-   `useCache: true`, `model: 'gemini-4-argon'` (Engineering & IT only, so the
-   UI switches to that persona if the current one lacks Argon), and the client adds the `use-cache: true` header. Both steps are sent
+   `useCache: true`, `model: 'gemini-4-carbon'` with `thinkingLevel: 'LOW'` (Engineering & IT only, so the
+   UI switches to that persona if the current one lacks Carbon), and the client adds the `use-cache: true` header. Both steps are sent
    stateless (no chat history).
 2. Step 1 ("Semantic Cache (Seed Cache)") sends the zero-trust payments-architecture prompt →
-   cache miss, live Gemini 4 Argon inference, response populated into the vector cache by
+   cache miss, live Gemini 4 Carbon inference, response populated into the vector cache by
    `SCP-Semantic-Cache-Populate`.
 3. Step 2 ("Semantic Cache (Instant Hit)") sends a semantically equivalent reworded
    prompt → served by `SCL-Semantic-Cache-Lookup` in ~1 s. `flow.cached` becomes `"true"`, so

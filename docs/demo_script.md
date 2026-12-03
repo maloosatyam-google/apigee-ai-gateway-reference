@@ -1,4 +1,4 @@
-# Demo Script — Apigee AI Gateway
+# Demo Script — Apigee AI & MCP Tools Gateway
 
 A presenter's talk track for the live demo UI.
 
@@ -14,48 +14,16 @@ are no mocked responses. Tell the audience this early.
 | --- | --- |
 | Open the UI and send one throwaway prompt | The first call after a cold start is slow. Warm it up before anyone is watching. |
 | Confirm the environment badge in the footer | It reads `PROD` or `DEV`. Demo from **prod**. |
-| Persona is **Admin** | Non-admin personas hide the Admin Console tab and are blocked from some models. |
+| Persona is **Engineering & IT** | Non-admin personas hide the Admin Console tab and are blocked from some models. |
 | Hit **Reset** | Clears the transcript so the first "what changed" hint is clean. |
-| Demo data is fresh | **Guide me** resets the Customer Service demo data (orders, refunds, cases) when it starts. Presenting without the tour? Press **Reset Demo Data** on the MCP tab first, or earlier runs will have changed ORD-1042's refundable balance and the case list. |
-| Industry is set | Pick the customer's theme, or set the industry on the Apigee theme (e.g. **Education**). With a pack, the MCP tab and Agent Showcase use that industry's tools, hero customer and $30 / $120 story, and show a **Tools: &lt;industry&gt;** badge. The pack's story, flows and prompts are in [industries/README.md](../industries/README.md) and [MAPPING.md](../industries/MAPPING.md). **Reset Demo Data** also resets the pack data. |
-| Pace the Agent Showcase | Each run spends real tokens against your key's token quota (the governance being shown). Many runs back to back will hit 429 `LLMTokenQuotaViolation` on the governed side; leave a minute or two between runs unless you are showing the burst scenario. |
-| Approvals story | In the refund scenario the governed agent is refused at $120, says the refund was **not** applied, and raises a ServiceNow **Approval Request** incident (its only ServiceNow tool), quoting the incident number. Every industry does this. |
-| Customer header | Library themes show the customer's full logo (name included) and their site's header colour, with a thin stripe in the brand colour under the bar. Edit both in the theme panel under **Header**. The full logo needs a window at least 1280 px wide. |
+| Demo data is fresh | Press **Reset Demo Data** on the MCP Tools tab first, or earlier runs will have changed ORD-1042's refundable balance and the case list. |
 
 > [!TIP]
-> Two ways in: `?settings=open` lands on the configuration drawer, `?tour=open` starts the
-> guided tour immediately. Both are usable as bookmarks or slide links.
+> `?settings=open` lands directly on the configuration drawer and is usable as a bookmark or slide link.
 
 ---
 
-## 1. The five-minute version: **Guide me**
-
-Bottom-right, next to the settings cog. It walks 24 steps, switches tabs for you, and
-**fires real gateway calls as it goes**, so each step shows live telemetry. The order:
-
-| Part | Steps | What it covers |
-|---|---|---|
-| Customer theme | 2–4 | Palette button → Theme Studio: pick a library customer, or **Request a theme** (name + website) and the theme agent builds logo, header colour, brand colours, font and industry. The industry sets personas, prompts and tool packs. |
-| AI Gateway | 5–12 | Scenario chips, `/auto` routing (simple → coding), semantic cache seed → hit, history, Request Flow, settings. |
-| MCP Gateway | 13–16 | Industry tool pack, per-persona `tools/list`, numbered presets (works 200 / limit 403 / blocked 401·429), trace + Request Flow. |
-| Agent Showcase | 17–21 | Same question to both agents, ungoverned vs governed columns, over-the-limit request → ServiceNow approval ticket, scoreboard, Agent Analytics. |
-| Admin | 22–23 | Analytics and Monetization (admin persona only). |
-
-The tour points at the palette button. Theme Studio opens as a modal: close it to carry on
-with the tour.
-
-Use it when:
-
-- You are handing the laptop to someone else.
-- You have five minutes, not thirty.
-- You want the audience to self-serve after the meeting.
-
-Controls: **Next** / **Back**, `Esc` to leave. The tour is non-modal, so you can click
-the thing it is pointing at while the step is still on screen.
-
----
-
-## 2. The full script
+## 1. The full script
 
 The chat pane is on the left, the **Gateway Telemetry** inspector on the right. The six
 scenario chips sit under the prompt box and cycle through their steps as you click them. To
@@ -69,14 +37,14 @@ Replies render as Markdown: headings, lists, tables and highlighted code blocks 
 **Point at:** the *Smart Routing* card, top-right.
 
 The client posted to `/auto`. It never named a model. Google Gemini Decision 1 classified the prompt
-and the gateway picked the tier that matches.
+and the gateway picked the model configured on the caller's API product (`gemini-3.5-flash-lite`).
 
 > **Click:** the same chip's **Coding** sub-button.
 
 **Point at:** the *Smart Routing* card — it turns purple whenever the router chose the
-model — and the `Routed to <model>` badge under the target URL on the new reply.
+model — and the `Routed to <model>` badge under the target URL on the new reply (`gemini-4-carbon` on Engineering & IT, `claude-haiku-5-5` on Customer Support & Sales).
 
-Same URL, same credential, different vendor. The reply itself shows the switch without
+Same URL, same credential, right-sized model per persona. The reply itself shows the switch without
 anyone needing to read the panel.
 
 **The line:** *"The category-to-model map is a custom attribute on the API Product. Swapping
@@ -93,8 +61,8 @@ in a cheaper model for one category is a config change, not a deployment."*
 > **Click:** `⚡ Semantic Cache` chip → **Seed (Miss)**
 
 **Point at:** *Latency* and the cost on the *Smart Routing* card. This is the real price of
-the call: the cache demo runs on **Claude Opus**, the most expensive model in the catalogue,
-so the seed takes ~14 s and costs ~$0.08.
+the call: the cache demo runs on **Gemini 4 Carbon** (bounded with `thinkingLevel: LOW` for reliable latency),
+populating the response into Vertex AI Vector Search.
 
 > **Click:** the same chip → **Instant Hit ($0)**
 
@@ -125,10 +93,10 @@ same question twice the same way."*
 > **Click:** `🚫 Access Control` chip → **Missing Auth**, then → **Restricted Model**
 
 Two different 401s from two different causes: no caller identity at all, and a valid
-Enterprise key calling a model its API Product does not entitle it to.
+Engineering & IT key calling a model (`gemini-2.5-pro`) its API Product does not entitle it to.
 
-**The line:** *"Model entitlement is an API Product attribute. The same key that works for
-Flash is rejected for Opus, and the application never had to be changed."*
+**The line:** *"Model entitlement is an API Product operation. The same key that works for
+Hydrogen is rejected for unentitled models, and the application never had to be changed."*
 
 ---
 
@@ -168,7 +136,7 @@ request can cost a thousand times another."*
 
 ---
 
-## 3. Proving it: the Request Flow
+## 2. Proving it: the Request Flow
 
 On **any** reply, click **Request Flow**.
 
@@ -180,7 +148,7 @@ Leave time for questions here.
 
 ---
 
-## 4. Looking back at earlier calls
+## 3. Looking back at earlier calls
 
 Every reply carrying telemetry is clickable, and each one also has an explicit
 **Telemetry** button next to **Request Flow**.
@@ -195,29 +163,29 @@ to re-run it.
 
 ---
 
-## 5. The surrounding tabs
+## 4. The surrounding tabs
 
 | Tab | What to say | Notes |
 | --- | --- | --- |
-| **MCP Gateway** | Tool calls, not prompts, through the same gateway with the same identity and quota enforcement. | Deployed to **prod only**. |
-| **Analytics & Cost** | Traffic, tokens and spend per model and per developer, from Apigee analytics. | |
-| **Admin Console** | AI products, guardrails, rate plans, prepaid wallets, Ask Apigee. | **Admin persona only.** |
-| **Architecture** (navbar) | The full blueprint, if someone wants the whole picture at once. | |
+| **MCP Tools** | Tool calls, not prompts, through Apigee with per-persona tool filtering, per-tool quotas, and REST business rules ($50 refund cap). | Deployed to **prod**. |
+| **Analytics & Cost** | Traffic, tokens and spend per model, tool server, and developer, from Apigee analytics and Cloud Logging. | |
+| **Admin Console** | AI products, MCP products, guardrails, rate plans, prepaid wallets, Dev ↔ Prod diff, and **Ask Apigee** sandbox governance. | **Engineering & IT persona only.** |
+| **Architecture** (navbar) | Interactive Solution Overview, AI Gateway policy pipeline, and MCP Tools flow. | |
 
 ---
 
-## 6. Things that will go wrong, and what to say
+## 5. Things that will go wrong, and what to say
 
 | Symptom | Cause | Recovery |
 | --- | --- | --- |
 | Cache **Instant Hit** returns a MISS | The cache TTL is short. It is 3 minutes: if the seed ran longer ago than that, it has lapsed. | Click **Instant Hit** again: if the seed is older than ~2 minutes, the UI re-runs **Seed (Miss)** first automatically. Say "the cache TTL is kept short here so the demo stays fresh". |
 | First call of the session is slow | Cold start. | Warm it up before you present (see §0). |
-| Admin Console tab is missing | You are not on the Admin persona. | Gateway Settings → persona → Admin. |
+| Admin Console tab is missing | You are not on the Engineering & IT persona. | Persona dropdown (top-right) → Engineering & IT. |
 | A `/auto` prompt routes somewhere you did not expect | The router is a real classifier on a real prompt. It is allowed to disagree with you. | Lean in: *"that is a genuine classification, not a lookup table — and if you disagree with it, you change the product attribute, not the code."* |
 
 ---
 
-## 7. What the telemetry cards mean
+## 6. What the telemetry cards mean
 
 | Card | Reads |
 | --- | --- |
