@@ -9,6 +9,7 @@ one payloadOperationGroup operation per tool with its own quota.
 """
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -57,7 +58,19 @@ APPS = [
 
 
 def token():
-    return subprocess.check_output(['gcloud', 'auth', 'application-default', 'print-access-token'], text=True).strip()
+    gcloud = shutil.which('gcloud') or shutil.which('gcloud.cmd') or 'gcloud'
+    for args in (
+        [gcloud, 'auth', 'application-default', 'print-access-token'],
+        [gcloud, 'auth', 'print-access-token', f'--impersonate-service-account={CFG.UI_MGMT_SA}'],
+        [gcloud, 'auth', 'print-access-token'],
+    ):
+        try:
+            t = subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True).strip()
+            if t:
+                return t
+        except Exception:
+            continue
+    sys.exit('Could not obtain gcloud access token.')
 
 
 TOKEN = token()

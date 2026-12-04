@@ -36,6 +36,8 @@ STEPS=()
 for a in "$@"; do
   case "$a" in
     --check) CHECK=true ;;
+    --gcloud|--no-terraform) export APIGEE_PROVISIONER="gcloud" ;;
+    --terraform) export APIGEE_PROVISIONER="terraform" ;;
     -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) STEPS+=("$a") ;;
   esac

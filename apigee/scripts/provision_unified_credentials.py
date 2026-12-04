@@ -6,10 +6,13 @@ Usage: python3 apigee/scripts/provision_unified_credentials.py [--org <ORG>] [--
 
 import os
 import pathlib
+import shutil
 import sys
 import json
 import argparse
 import subprocess
+import urllib.error
+import urllib.request
 from urllib.parse import quote
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'scripts' / 'lib'))
 from deploy_config import CFG  # noqa: E402  (repo-root .env, see .env.example)
@@ -19,49 +22,62 @@ from deploy_config import CFG  # noqa: E402  (repo-root .env, see .env.example)
 # path and the "spent X of Y" denominator), or wallets look partly spent on first use.
 PREPAID_STARTING_BALANCE_USD = 20
 
+def _gcloud_bin():
+    return shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
+
 def get_access_token():
+    gcloud = _gcloud_bin()
     # Try application-default first (avoids CBA mTLS issues on corporate laptops)
     try:
-        token = subprocess.check_output(["gcloud", "auth", "application-default", "print-access-token"], stderr=subprocess.DEVNULL).decode().strip()
+        token = subprocess.check_output([gcloud, "auth", "application-default", "print-access-token"], stderr=subprocess.DEVNULL).decode().strip()
         if token:
             return token
     except Exception:
         pass
     try:
-        token = subprocess.check_output(["gcloud", "auth", "print-access-token", f"--impersonate-service-account={CFG.UI_MGMT_SA}"], stderr=subprocess.DEVNULL).decode().strip()
+        token = subprocess.check_output([gcloud, "auth", "print-access-token", f"--impersonate-service-account={CFG.UI_MGMT_SA}"], stderr=subprocess.DEVNULL).decode().strip()
         if token:
             return token
     except Exception:
         pass
     try:
-        return subprocess.check_output(["gcloud", "auth", "print-access-token"], stderr=subprocess.DEVNULL).decode().strip()
+        return subprocess.check_output([gcloud, "auth", "print-access-token"], stderr=subprocess.DEVNULL).decode().strip()
     except Exception as e:
         print(f"Error obtaining gcloud token: {e}")
         sys.exit(1)
 
 def run_curl(url, method="GET", data=None, token=None):
-    headers = ["-H", f"Authorization: Bearer {token}"]
+    headers = {"Authorization": f"Bearer {token}"}
+    body = None
     if data is not None:
-        headers.extend(["-H", "Content-Type: application/json"])
-    cmd = ["curl", "-s", "-X", method] + headers + [url]
-    if data is not None:
-        cmd.extend(["-d", json.dumps(data)])
-    res = subprocess.check_output(cmd).decode()
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(data).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        return json.loads(res)
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="replace")
+    try:
+        return json.loads(raw)
     except Exception:
-        return res
+        return raw
+
+def _http_status(url, token):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}, method="GET")
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return str(resp.status)
+    except urllib.error.HTTPError as err:
+        return str(err.code)
 
 def sync_product(org, token, filepath):
-    with open(filepath) as f:
+    with open(filepath, encoding="utf-8") as f:
         prod_data = json.load(f)
     name = prod_data["name"]
     enc_name = quote(name)
     url = f"https://apigee.googleapis.com/v1/organizations/{org}/apiproducts/{enc_name}"
-    
-    # Check if exists
-    chk_cmd = ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-H", f"Authorization: Bearer {token}", url]
-    status = subprocess.check_output(chk_cmd).decode().strip()
+    status = _http_status(url, token)
     
     if status == "200":
         # Remove read-only metadata
@@ -77,7 +93,7 @@ def sync_product(org, token, filepath):
     return name
 
 def sync_app(org, dev, token, filepath):
-    with open(filepath) as f:
+    with open(filepath, encoding="utf-8") as f:
         app_data = json.load(f)
     app_name = app_data["name"]
     # Ensure displayName matches name both at top-level and in attributes
@@ -91,8 +107,7 @@ def sync_app(org, dev, token, filepath):
     enc_dev = quote(dev)
     
     url = f"https://apigee.googleapis.com/v1/organizations/{org}/developers/{enc_dev}/apps/{enc_name}"
-    chk_cmd = ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-H", f"Authorization: Bearer {token}", url]
-    status = subprocess.check_output(chk_cmd).decode().strip()
+    status = _http_status(url, token)
     
     if status != "200":
         post_url = f"https://apigee.googleapis.com/v1/organizations/{org}/developers/{enc_dev}/apps"

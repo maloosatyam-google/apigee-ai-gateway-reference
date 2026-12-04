@@ -19,26 +19,114 @@ governance, and Apigee native monetization.
 ## 🏁 Set it up in your own project
 
 **You need:** a Google Cloud project with billing enabled; `gcloud` signed in as a project Owner;
-Node 20+; Python 3.10+; and [Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.5`
-*(only needed if Apigee X is not yet installed in the project)*.
+Node 20+; and Python 3.10+. ([Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.5`
+is optional — if Terraform is not installed or blocked in your environment, the installer
+automatically falls back to pure `gcloud` + Apigee REST API calls.)
 
-- **Existing Apigee X org?** `bootstrap.sh` detects it, skips Apigee provisioning, and deploys on top of your `dev` and `prod` environments.
-- **Brand-new GCP project (no Apigee installed)?** `bootstrap.sh` automatically runs [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) ([`terraform/`](terraform)) to provision a non-peered **Private Service Connect** Apigee X organization (`PAYG` by default), `dev` and `prod` **`INTERMEDIATE`** environments with **API Analytics** enabled, and a Global External HTTPS Load Balancer with `.nip.io` managed TLS certificates — then writes `APIGEE_HOST_PROD` and `APIGEE_HOST_DEV` into `.env`.
+- **Existing Apigee X org?** `bootstrap` detects it, skips Apigee provisioning, and deploys on top of your `dev` and `prod` environments.
+- **Brand-new GCP project (no Apigee installed)?** `bootstrap` automatically runs [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) (or [`scripts/provision_apigee.ps1`](scripts/provision_apigee.ps1) on Windows) to provision a non-peered **Private Service Connect** Apigee X organization (`PAYG` by default), `dev` and `prod` **`INTERMEDIATE`** environments with **API Analytics** enabled, and a Global External HTTPS Load Balancer with `.nip.io` managed TLS certificates — then writes `APIGEE_HOST_PROD` and `APIGEE_HOST_DEV` into `.env`.
+- **No Terraform allowed?** Pass `--gcloud` (macOS/Linux) or `-Gcloud` (Windows PowerShell), or set `APIGEE_PROVISIONER=gcloud` in `.env` to run the pure `gcloud` + REST API installer without Terraform.
 
+**macOS / Linux (`bash`):**
 ```bash
 cp .env.example .env            # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL (plus hosts if Apigee already exists)
 scripts/install_hooks.sh        # optional: secret scan on every commit and push
 scripts/bootstrap.sh --check    # read-only: shows what exists and what is missing
-scripts/bootstrap.sh            # creates everything; idempotent, safe to re-run
+scripts/bootstrap.sh            # creates everything (pass --gcloud to skip Terraform)
 ```
 
-`bootstrap.sh` runs these steps in order; pass step names to run only some of them
-(for example `scripts/bootstrap.sh proxies products`):
+**Windows (`PowerShell` 5.1+ or `pwsh`):**
+```powershell
+Copy-Item .env.example .env     # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL in .env
+.\scripts\bootstrap.ps1 -Check  # read-only: shows what exists and what is missing
+.\scripts\bootstrap.ps1         # creates everything (pass -Gcloud to skip Terraform)
+```
+
+<details>
+<summary><strong>Manual <code>gcloud</code> + <code>curl</code> commands</strong> (step-by-step Apigee X PSC + PAYG Intermediate + Analytics backup without Terraform)</summary>
+
+If your environment restricts both Terraform and repo scripts, run these commands directly in Cloud Shell or any terminal with `gcloud` and `curl`:
+
+```bash
+export PROJECT_ID="your-gcp-project"
+export REGION="asia-southeast1"
+TOKEN="$(gcloud auth print-access-token)"
+
+# 1. Enable core APIs
+gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com \
+  apigee.googleapis.com apihub.googleapis.com compute.googleapis.com --project="$PROJECT_ID"
+
+# 2. Create non-peered (PSC) PAYG Apigee X organization (poll LRO until done=true)
+curl -sS -X POST "https://apigee.googleapis.com/v1/organizations?parent=projects/${PROJECT_ID}" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  -d "{\"name\":\"${PROJECT_ID}\",\"displayName\":\"${PROJECT_ID}\",\"runtimeType\":\"CLOUD\",\"billingType\":\"PAYG\",\"disableVpcPeering\":true,\"analyticsRegion\":\"${REGION}\"}"
+
+# 3. Create PSC consumer VPC, subnet, and Global External IPv4 address
+gcloud compute networks create apigee-psc-network --subnet-mode=custom --project="$PROJECT_ID"
+gcloud compute networks subnets create apigee-psc-subnet \
+  --network=apigee-psc-network --region="$REGION" --range=10.0.0.0/28 --project="$PROJECT_ID"
+gcloud compute addresses create apigee-ip --ip-version=IPV4 --global --project="$PROJECT_ID"
+LB_IP="$(gcloud compute addresses describe apigee-ip --global --project="$PROJECT_ID" --format='value(address)')"
+IP_DASH="${LB_IP//./-}"
+
+# 4. Create Apigee runtime instance (~25-35 min; wait until state=ACTIVE before step 5)
+curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/instances" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  -d "{\"name\":\"${REGION}\",\"location\":\"${REGION}\",\"consumerAcceptList\":[\"${PROJECT_ID}\"]}"
+
+# 5. Create PAYG INTERMEDIATE environments (dev, prod), attach to instance, and enable API Analytics
+for ENV in dev prod; do
+  curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/environments" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d "{\"name\":\"${ENV}\",\"displayName\":\"${ENV}\",\"type\":\"INTERMEDIATE\"}"
+  # Wait ~30s for environment creation LRO, then attach to instance & enable Analytics:
+  curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/instances/${REGION}/attachments" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d "{\"environment\":\"${ENV}\"}"
+  curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/environments/${ENV}/addonsConfig:setAddonEnablement" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d '{"analyticsEnabled":true}'
+  curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/envgroups" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d "{\"name\":\"${ENV}-group\",\"hostnames\":[\"${ENV}-group.${IP_DASH}.nip.io\"]}"
+  curl -sS -X POST "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/envgroups/${ENV}-group/attachments" \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d "{\"environment\":\"${ENV}\"}"
+done
+
+# 6. Wire PSC Network Endpoint Group + Global External HTTPS Load Balancer (.nip.io managed TLS)
+SERVICE_ATTACHMENT="$(curl -sS -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  "https://apigee.googleapis.com/v1/organizations/${PROJECT_ID}/instances/${REGION}" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["serviceAttachment"])')"
+gcloud compute network-endpoint-groups create apigee-neg \
+  --network-endpoint-type=private-service-connect --psc-target-service="$SERVICE_ATTACHMENT" \
+  --region="$REGION" --network=apigee-psc-network --subnet=apigee-psc-subnet --project="$PROJECT_ID"
+gcloud compute backend-services create apigee-backend \
+  --load-balancing-scheme=EXTERNAL_MANAGED --protocol=HTTPS --timeout=300 --global --project="$PROJECT_ID"
+gcloud compute backend-services add-backend apigee-backend \
+  --network-endpoint-group=apigee-neg --network-endpoint-group-region="$REGION" --global --project="$PROJECT_ID"
+gcloud compute url-maps create apigee-urlmap --default-service=apigee-backend --project="$PROJECT_ID"
+gcloud compute ssl-certificates create apigee-cert \
+  --domains="dev-group.${IP_DASH}.nip.io,prod-group.${IP_DASH}.nip.io" --global --project="$PROJECT_ID"
+gcloud compute target-https-proxies create apigee-https-proxy \
+  --url-map=apigee-urlmap --ssl-certificates=apigee-cert --project="$PROJECT_ID"
+gcloud compute forwarding-rules create apigee-fwd-rule \
+  --load-balancing-scheme=EXTERNAL_MANAGED --network-tier=PREMIUM \
+  --address=apigee-ip --global --target-https-proxy=apigee-https-proxy --ports=443 --project="$PROJECT_ID"
+```
+
+Then set `APIGEE_HOST_PROD="prod-group.${IP_DASH}.nip.io"` and `APIGEE_HOST_DEV="dev-group.${IP_DASH}.nip.io"` in `.env`.
+</details>
+
+`bootstrap.sh` / `bootstrap.ps1` run these steps in order; pass step names to run only some of them
+(for example `scripts/bootstrap.sh proxies products` or `.\scripts\bootstrap.ps1 -Steps proxies,products`):
 
 | Step | Creates |
 | :--- | :--- |
 | `apis` | Enables the Google APIs the demo uses |
-| `apigee` | **Runs only if Apigee X is not installed**: provisions Apigee X (`PAYG`), `dev` + `prod` `INTERMEDIATE` environments with API Analytics, and a PSC Global External HTTPS Load Balancer (`.nip.io`) via [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) |
+| `apigee` | **Runs only if Apigee X is not installed**: provisions Apigee X (`PAYG`), `dev` + `prod` `INTERMEDIATE` environments with API Analytics, and a PSC Global External HTTPS Load Balancer (`.nip.io`) via Terraform or `gcloud` + REST fallback ([`provision_apigee.sh`](scripts/provision_apigee.sh) / [`provision_apigee.ps1`](scripts/provision_apigee.ps1)) |
 | `iam` | Service accounts and IAM roles (UI management SA, proxy runtime SA) |
 | `modelarmor` | Model Armor templates for prompts and responses |
 | `vectorsearch` | Vector Search index and endpoint for the semantic cache (first run ~30–60 min; writes the IDs into `.env`) |
@@ -704,8 +792,8 @@ All under `/api/admin-agent/*`, served by
 │   ├── demo_script.md                     # Presenter talk track for the live demo
 │   └── unified_credentials_and_products_reference.md
 ├── scripts/
-│   ├── bootstrap.sh                       # End-to-end GCP + Apigee + Cloud Run setup
-│   ├── provision_apigee.sh                # Conditional Apigee X Terraform installer (runs only if absent)
+│   ├── bootstrap.sh / bootstrap.ps1       # End-to-end GCP + Apigee + Cloud Run setup (macOS/Linux & Windows)
+│   ├── provision_apigee.sh / .ps1         # Conditional Apigee X installer (Terraform or gcloud+REST fallback)
 │   ├── check_public.sh                    # Secret and public-hygiene verifier
 │   └── lib/                               # Shared shell & Python config loaders
 ├── terraform/                             # Apigee X foundation (PSC HTTPS LB, PAYG Intermediate, Analytics)

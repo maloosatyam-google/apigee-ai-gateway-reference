@@ -37,7 +37,8 @@ upsert internal.enforce "${ENFORCE}"
 
 for P in customer-service-v1 business-insights-v1; do
   TMP="$(mktemp -d)"
-  (cd "${ROOT}/apigee/proxies/${P}" && zip -qr "${TMP}/${P}.zip" apiproxy)
+  python3 "${ROOT}/apigee/scripts/render_tokens.py" "${ROOT}/apigee/proxies/${P}" "${TMP}/src"
+  (cd "${TMP}/src" && zip -qr "${TMP}/${P}.zip" apiproxy)
   REV=$(curl -s "${H[@]}" -X POST -F "file=@${TMP}/${P}.zip" "${API}/apis?name=${P}&action=import" \
     | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('revision') or sys.exit(json.dumps(d)))")
   curl -s "${H[@]}" -X POST "${API}/environments/${ENV}/apis/${P}/revisions/${REV}/deployments?override=true&serviceAccount=${SA}" \
