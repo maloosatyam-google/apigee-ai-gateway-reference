@@ -20,6 +20,7 @@ This repository is an enterprise demonstration and development platform for:
 - [`.gemini/skills/`](.gemini/skills/): Procedural playbooks for proxy generation and policy configuration.
 - [`.gemini/agents/`](.gemini/agents/): Subagent personas (Apigee Architect, Gateway Tester).
 - [`apigee/`](apigee/): Apigee X proxy bundles (`proxies/`), API products (`products/`), developer apps (`apps/`), templates, and deployment scripts (`scripts/`).
+- [`terraform/`](terraform/): Conditional Apigee X foundation module (PSC external HTTPS LB, PAYG `INTERMEDIATE` `dev`/`prod` environments, API Analytics), invoked by [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) only when no Apigee org exists.
 - [`services/`](services/): Cloud Run REST backend services (`customer-service-api`, `business-insights-api`) fronted by Apigee and exposed as MCP tools.
 - [`ui/`](ui/): React + Vite + Tailwind demo playground with live gateway telemetry, served in production by [`server.js`](ui/server.js) on Node.
 - [`docs/`](docs/): Architecture references, deployment guides, and demo walkthrough scripts.

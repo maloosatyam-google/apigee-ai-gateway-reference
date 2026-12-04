@@ -28,8 +28,8 @@ SCAN_EXCLUDE='(^|/)(package-lock\.json|\.public-denylist|secret_patterns\.sh|che
 # is_forbidden_path <path>: true if the path must never be committed.
 is_forbidden_path() {
   local p="$1"
-  case "$p" in *.env.example|.env.example) return 1 ;; esac
-  printf '%s\n' "$p" | grep -qE '(^|/)\.env(\..*)?$|(^|/)\.public-denylist$|\.(pem|key|p12|pfx|jks|keystore|tfstate)$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$|(service[-_]?account|sa[-_]key|credentials?)[^/]*\.json$'
+  case "$p" in *.env.example|.env.example|*.tfvars.example) return 1 ;; esac
+  printf '%s\n' "$p" | grep -qE '(^|/)\.env(\..*)?$|(^|/)\.public-denylist$|\.(pem|key|p12|pfx|jks|keystore|tfstate|tfvars)$|\.tfstate\..+$|(^|/)id_(rsa|dsa|ecdsa|ed25519)$|(service[-_]?account|sa[-_]key|credentials?)[^/]*\.json$'
 }
 
 # load_denylist <repo-root>: fills DENYLIST with the literals in the gitignored

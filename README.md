@@ -18,14 +18,15 @@ governance, and Apigee native monetization.
 
 ## 🏁 Set it up in your own project
 
-**You need:** a Google Cloud project with an Apigee X org and two environments (`dev`, `prod`)
-attached to environment groups; `gcloud` signed in as a project Owner; Node 20+; Python 3.10+.
-No Apigee yet? Follow
-[Install Apigee using the CLI (non-VPC-peered, Pay-as-you-go)](https://cloud.google.com/apigee/docs/api-platform/get-started/install-cli-non-peered-paygo)
-first.
+**You need:** a Google Cloud project with billing enabled; `gcloud` signed in as a project Owner;
+Node 20+; Python 3.10+; and [Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.5`
+*(only needed if Apigee X is not yet installed in the project)*.
+
+- **Existing Apigee X org?** `bootstrap.sh` detects it, skips Apigee provisioning, and deploys on top of your `dev` and `prod` environments.
+- **Brand-new GCP project (no Apigee installed)?** `bootstrap.sh` automatically runs [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) ([`terraform/`](terraform)) to provision a non-peered **Private Service Connect** Apigee X organization (`PAYG` by default), `dev` and `prod` **`INTERMEDIATE`** environments with **API Analytics** enabled, and a Global External HTTPS Load Balancer with `.nip.io` managed TLS certificates — then writes `APIGEE_HOST_PROD` and `APIGEE_HOST_DEV` into `.env`.
 
 ```bash
-cp .env.example .env            # fill in the "Required" block
+cp .env.example .env            # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL (plus hosts if Apigee already exists)
 scripts/install_hooks.sh        # optional: secret scan on every commit and push
 scripts/bootstrap.sh --check    # read-only: shows what exists and what is missing
 scripts/bootstrap.sh            # creates everything; idempotent, safe to re-run
@@ -37,6 +38,7 @@ scripts/bootstrap.sh            # creates everything; idempotent, safe to re-run
 | Step | Creates |
 | :--- | :--- |
 | `apis` | Enables the Google APIs the demo uses |
+| `apigee` | **Runs only if Apigee X is not installed**: provisions Apigee X (`PAYG`), `dev` + `prod` `INTERMEDIATE` environments with API Analytics, and a PSC Global External HTTPS Load Balancer (`.nip.io`) via [`scripts/provision_apigee.sh`](scripts/provision_apigee.sh) |
 | `iam` | Service accounts and IAM roles (UI management SA, proxy runtime SA) |
 | `modelarmor` | Model Armor templates for prompts and responses |
 | `vectorsearch` | Vector Search index and endpoint for the semantic cache (first run ~30–60 min; writes the IDs into `.env`) |
@@ -703,8 +705,12 @@ All under `/api/admin-agent/*`, served by
 │   └── unified_credentials_and_products_reference.md
 ├── scripts/
 │   ├── bootstrap.sh                       # End-to-end GCP + Apigee + Cloud Run setup
+│   ├── provision_apigee.sh                # Conditional Apigee X Terraform installer (runs only if absent)
 │   ├── check_public.sh                    # Secret and public-hygiene verifier
 │   └── lib/                               # Shared shell & Python config loaders
+├── terraform/                             # Apigee X foundation (PSC HTTPS LB, PAYG Intermediate, Analytics)
+│   ├── apigee.tf  routing.tf  apis.tf
+│   └── variables.tf  outputs.tf  versions.tf
 ├── services/                              # Cloud Run REST backends (one image, SERVICE env var)
 │   ├── Dockerfile
 │   ├── customer-service.js                # customer-service-api

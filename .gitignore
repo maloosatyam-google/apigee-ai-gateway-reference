@@ -41,3 +41,11 @@ ui/.vite/
 
 # Private publish-gate denylist (scripts/check_public.sh)
 .public-denylist
+
+# Terraform state, provider cache, and local variable overrides
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

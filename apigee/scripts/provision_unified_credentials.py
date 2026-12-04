@@ -132,6 +132,20 @@ def sync_app(org, dev, token, filepath):
 def sync_monetization(org, dev, token):
     import time
     print("\n3. Synchronizing Apigee Monetization Configuration...")
+    org_info = run_curl(f"https://apigee.googleapis.com/v1/organizations/{org}", method="GET", token=token)
+    if isinstance(org_info, dict):
+        mint_enabled = (
+            org_info.get("addonsConfig", {})
+            .get("monetizationConfig", {})
+            .get("enabled")
+        )
+        if not mint_enabled:
+            print(
+                f"  [SKIPPED] Apigee Monetization add-on is not enabled on '{org}' "
+                f"(billingType: {org_info.get('billingType', 'UNKNOWN')}); "
+                "monthly developer budgets via QC-EnforceBudgetLimit remain active."
+            )
+            return
     enc_dev = quote(dev)
 
     # 1. Set Developer to PREPAID

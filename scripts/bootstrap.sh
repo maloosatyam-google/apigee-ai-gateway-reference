@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stand up the whole demo in YOUR Google Cloud project, on top of an existing Apigee X org.
+# Stand up the whole demo in YOUR Google Cloud project (provisions Apigee X automatically
+# via Terraform if no Apigee organization is installed yet).
 #
 #   cp .env.example .env && $EDITOR .env      # fill in the "Required" block
 #   scripts/bootstrap.sh --check              # read-only: what exists, what is missing
@@ -8,6 +9,7 @@
 #
 # Steps (in order):
 #   apis            enable the Google APIs the demo uses
+#   apigee          provision Apigee X (PAYG Intermediate + Analytics + PSC HTTPS LB) ONLY if not installed
 #   iam             service accounts + IAM roles (UI management SA, proxy runtime SA)
 #   modelarmor      Model Armor templates used by the AI Gateway (prompt + response)
 #   vectorsearch    Vertex AI Vector Search index + public endpoint for the semantic cache
@@ -20,9 +22,7 @@
 #   ui              build and deploy the UI to Cloud Run (ui/scripts/deploy_prod.sh)
 #
 # Prerequisites: gcloud (logged in as a project Owner or equivalent), Node 20+, Python 3.10+,
-# an Apigee X org in the project with two environments attached to environment groups whose
-# hostnames you put in APIGEE_HOST_PROD / APIGEE_HOST_DEV. No Apigee yet? Provision it first:
-# https://cloud.google.com/apigee/docs/api-platform/get-started/install-cli-non-peered-paygo
+# plus Terraform >= 1.5 if Apigee X is not yet installed in the project.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,22 +36,29 @@ STEPS=()
 for a in "$@"; do
   case "$a" in
     --check) CHECK=true ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) STEPS+=("$a") ;;
   esac
 done
-ALL_STEPS=(apis iam modelarmor vectorsearch datacollectors backends kvms proxies products ui)
+ALL_STEPS=(apis apigee iam modelarmor vectorsearch datacollectors backends kvms proxies products ui)
 [ "${#STEPS[@]}" -eq 0 ] && STEPS=("${ALL_STEPS[@]}")
 
-require_config GCP_PROJECT_ID GCP_REGION APIGEE_ORG APIGEE_HOST_PROD DEMO_ADMIN_EMAIL
+require_config GCP_PROJECT_ID GCP_REGION APIGEE_ORG DEMO_ADMIN_EMAIL
+if [ "$GCP_PROJECT_ID" = "your-gcp-project" ] || [ "$DEMO_ADMIN_EMAIL" = "you@example.com" ]; then
+  echo "Update GCP_PROJECT_ID and DEMO_ADMIN_EMAIL in ${ROOT}/.env before running bootstrap.sh." >&2
+  exit 1
+fi
 P="$GCP_PROJECT_ID"
 R="$GCP_REGION"
 gc() { gcloud --project "$P" --quiet "$@"; }
 TOKEN="$(gcloud auth print-access-token)"
-# Apigee calls: prefer the UI management SA (works where user tokens are restricted by
-# context-aware access), then ADC, then the user token.
-APIGEE_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="${UI_MGMT_SA}" 2>/dev/null \
-  || gcloud auth application-default print-access-token 2>/dev/null || echo "$TOKEN")"
+refresh_apigee_token() {
+  # Apigee calls: prefer the UI management SA (works where user tokens are restricted by
+  # context-aware access), then ADC, then the user token.
+  APIGEE_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="${UI_MGMT_SA}" 2>/dev/null \
+    || gcloud auth application-default print-access-token 2>/dev/null || echo "$TOKEN")"
+}
+refresh_apigee_token
 api() {
   local t="$TOKEN"
   case "$*" in *apigee.googleapis.com*) t="$APIGEE_TOKEN" ;; esac
@@ -85,15 +92,107 @@ PY
 # ------------------------------------------------------------------------------------------
 do_apis() {
   step "APIs"
-  local apis=(apigee.googleapis.com aiplatform.googleapis.com generativelanguage.googleapis.com
-    modelarmor.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-    iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com cloudresourcemanager.googleapis.com)
+  local apis=(apigee.googleapis.com apihub.googleapis.com compute.googleapis.com aiplatform.googleapis.com
+    generativelanguage.googleapis.com modelarmor.googleapis.com run.googleapis.com cloudbuild.googleapis.com
+    artifactregistry.googleapis.com iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com
+    cloudresourcemanager.googleapis.com serviceusage.googleapis.com)
   local enabled; enabled="$(gc services list --enabled --format='value(config.name)')"
   local todo=()
   for a in "${apis[@]}"; do
     if grep -qx "$a" <<<"$enabled"; then ok "$a"; else miss "$a"; todo+=("$a"); fi
   done
   if ! $CHECK && [ "${#todo[@]}" -gt 0 ]; then gc services enable "${todo[@]}"; ok "enabled ${#todo[@]} APIs"; fi
+}
+
+is_placeholder_host() {
+  local h="${1:-}"
+  [ -z "$h" ] || [[ "$h" == *.example.com ]] || [ "$h" = "example.com" ]
+}
+
+discover_existing_apigee_hosts() {
+  # When Apigee was already installed and APIGEE_HOST_PROD/DEV are still unset or example.com,
+  # resolve them from the org's envgroups + attachments and save to .env.
+  is_placeholder_host "${APIGEE_HOST_PROD:-}" || return 0
+  local groups_json resolved
+  groups_json="$(api "${APIGEE}/envgroups" || echo "{}")"
+  resolved="$(python3 - "$groups_json" "$APIGEE" "$APIGEE_TOKEN" "$P" "$APIGEE_ENV_PROD" "$APIGEE_ENV_DEV" <<'PY'
+import json, sys, urllib.request
+
+groups_raw, base_url, token, proj, env_prod, env_dev = sys.argv[1:]
+try:
+    groups = json.loads(groups_raw).get("envgroups", [])
+except Exception:
+    sys.exit(0)
+
+env_to_host = {}
+for g in groups:
+    hosts = g.get("hostnames") or []
+    name = g.get("name")
+    if not hosts or not name:
+        continue
+    req = urllib.request.Request(
+        f"{base_url}/envgroups/{name}/attachments",
+        headers={"Authorization": f"Bearer {token}", "x-goog-user-project": proj},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            atts = json.loads(r.read().decode()).get("envgroupAttachments", [])
+        for a in atts:
+            env = a.get("environment")
+            if env and env not in env_to_host:
+                env_to_host[env] = hosts[0]
+    except Exception:
+        continue
+
+print(env_to_host.get(env_prod, ""))
+print(env_to_host.get(env_dev, ""))
+PY
+)"
+  local prod_h dev_h
+  prod_h="$(sed -n '1p' <<<"$resolved")"
+  dev_h="$(sed -n '2p' <<<"$resolved")"
+  if [ -n "$prod_h" ] && is_placeholder_host "${APIGEE_HOST_PROD:-}"; then
+    set_env APIGEE_HOST_PROD "$prod_h"
+    ok "discovered APIGEE_HOST_PROD=${prod_h}"
+  fi
+  if [ -n "$dev_h" ] && is_placeholder_host "${APIGEE_HOST_DEV:-}"; then
+    set_env APIGEE_HOST_DEV "$dev_h"
+    ok "discovered APIGEE_HOST_DEV=${dev_h}"
+  elif [ -n "${APIGEE_HOST_PROD:-}" ] && ! is_placeholder_host "${APIGEE_HOST_PROD:-}" && is_placeholder_host "${APIGEE_HOST_DEV:-}"; then
+    export APIGEE_HOST_DEV="$APIGEE_HOST_PROD"
+  fi
+}
+
+require_apigee_hosts() {
+  discover_existing_apigee_hosts
+  if is_placeholder_host "${APIGEE_HOST_PROD:-}"; then
+    echo "APIGEE_HOST_PROD is unset or still '${APIGEE_HOST_PROD:-}'." >&2
+    echo "Set APIGEE_HOST_PROD (and APIGEE_HOST_DEV) in ${ROOT}/.env, or run 'scripts/bootstrap.sh apigee' to provision one." >&2
+    exit 1
+  fi
+  if is_placeholder_host "${APIGEE_HOST_DEV:-}"; then
+    export APIGEE_HOST_DEV="$APIGEE_HOST_PROD"
+  fi
+}
+
+APIGEE_INSTALLED=false
+do_apigee() {
+  step "Apigee X organization (${APIGEE_ORG})"
+  if bash "${ROOT}/scripts/provision_apigee.sh" --check >/dev/null 2>&1; then
+    APIGEE_INSTALLED=true
+    ok "Apigee X organization '${APIGEE_ORG}' already installed — skipping provisioning"
+    $CHECK || discover_existing_apigee_hosts
+    return
+  fi
+  miss "Apigee X organization '${APIGEE_ORG}' (PSC external HTTPS LB, PAYG Intermediate, Analytics)"
+  $CHECK && return
+  bash "${ROOT}/scripts/provision_apigee.sh"
+  APIGEE_INSTALLED=true
+  # Reload .env so APIGEE_HOST_PROD / APIGEE_HOST_DEV written by provision_apigee.sh take effect immediately.
+  unset APIGEE_HOST_PROD APIGEE_HOST_DEV
+  # shellcheck source=lib/config.sh
+  source "${ROOT}/scripts/lib/config.sh"
+  refresh_apigee_token
 }
 
 ensure_sa() { # name display
@@ -126,6 +225,7 @@ do_iam() {
   $CHECK || gc iam service-accounts add-iam-policy-binding "$PROXY_SA" \
     --member "serviceAccount:${agent}" --role roles/iam.serviceAccountTokenCreator >/dev/null \
     && ok "Apigee service agent may act as ${PROXY_SA}"
+  $CHECK || refresh_apigee_token
 }
 
 do_modelarmor() {
@@ -188,7 +288,13 @@ JSON
 
 do_datacollectors() {
   step "Apigee data collectors"
-  local have; have="$(api "${APIGEE}/datacollectors" | python3 -c 'import json,sys;print("\n".join(d["name"] for d in json.load(sys.stdin).get("dataCollectors",[])))')"
+  local have=""
+  if ! $CHECK || $APIGEE_INSTALLED || bash "${ROOT}/scripts/provision_apigee.sh" --check >/dev/null 2>&1; then
+    have="$(api "${APIGEE}/datacollectors" | python3 -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: d={}
+print("\n".join(x["name"] for x in (d.get("dataCollectors",[]) if isinstance(d,dict) else [])))')"
+  fi
   local dc
   for dc in dc_model_name:STRING dc_user_email:STRING dc_cache_status:STRING dc_prompt_token_count:INTEGER \
             dc_candidates_token_count:INTEGER dc_total_token_count:INTEGER dc_llm_input_token:INTEGER \
@@ -233,6 +339,7 @@ do_kvms() {
 
 do_proxies() {
   step "Apigee proxies -> ${APIGEE_ENV_DEV}, ${APIGEE_ENV_PROD}"
+  $CHECK || require_apigee_hosts
   local p
   for d in "${ROOT}"/apigee/proxies/*/; do
     p="$(basename "$d")"
@@ -259,7 +366,13 @@ do_proxies() {
 do_products() {
   step "API products, developers and apps"
   if $CHECK; then
-    local n; n="$(api "${APIGEE}/apiproducts" | python3 -c 'import json,sys;print(len(json.load(sys.stdin).get("apiProduct",[])))')"
+    local n=0
+    if $APIGEE_INSTALLED || bash "${ROOT}/scripts/provision_apigee.sh" --check >/dev/null 2>&1; then
+      n="$(api "${APIGEE}/apiproducts" | python3 -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: d={}
+print(len(d.get("apiProduct",[])) if isinstance(d,dict) else 0)')"
+    fi
     if [ "$n" -gt 0 ]; then ok "$n API products"; else miss "API products"; fi
     return
   fi
@@ -271,6 +384,7 @@ do_ui() {
   step "UI (Cloud Run)"
   if gc run services describe "$UI_SERVICE" --region "$R" >/dev/null 2>&1; then ok "Cloud Run $UI_SERVICE"; else miss "Cloud Run $UI_SERVICE"; fi
   $CHECK && return
+  require_apigee_hosts
   (cd "${ROOT}/ui" && npm install --no-audit --no-fund)
   SKIP_LIVE="${SKIP_LIVE:-1}" bash "${ROOT}/ui/scripts/deploy_prod.sh" bootstrap
   echo "  Put the service behind IAP + an HTTPS load balancer: docs/cloud_run_iap_deployment_guide.md"
@@ -278,7 +392,7 @@ do_ui() {
 
 for s in "${STEPS[@]}"; do
   case "$s" in
-    apis|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|proxies|products|ui) "do_$s" ;;
+    apis|apigee|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|proxies|products|ui) "do_$s" ;;
     *) echo "Unknown step: $s (valid: ${ALL_STEPS[*]})" >&2; exit 2 ;;
   esac
 done

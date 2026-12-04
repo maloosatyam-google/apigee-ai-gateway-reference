@@ -1,0 +1,15 @@
+project_id = "your-gcp-project"
+region     = "asia-southeast1"
+
+# PAYG (Pay-as-you-go) or SUBSCRIPTION
+billing_type = "PAYG"
+
+# external = Private Service Connect + Global External HTTPS Load Balancer + nip.io domain
+# internal = Internal PSC endpoint
+routing = "external"
+
+# PAYG INTERMEDIATE environments with API Analytics enabled
+environments = {
+  dev  = { type = "INTERMEDIATE", analytics = true }
+  prod = { type = "INTERMEDIATE", analytics = true }
+}
