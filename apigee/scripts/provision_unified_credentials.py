@@ -92,9 +92,15 @@ def sync_product(org, token, filepath):
         print(f"  [CREATED] API Product: {name}")
     return name
 
-def sync_app(org, dev, token, filepath):
+def sync_app(org, dev, token, filepath, allowed_products=None):
     with open(filepath, encoding="utf-8") as f:
         app_data = json.load(f)
+    if allowed_products is not None:
+        filtered = [p for p in app_data.get("apiProducts", []) if p in allowed_products]
+        if not filtered:
+            print(f"  [SKIPPED] Developer App: {app_data['name']} (no selected products in scope)")
+            return app_data["name"], ""
+        app_data["apiProducts"] = filtered
     app_name = app_data["name"]
     # Ensure displayName matches name both at top-level and in attributes
     app_data["displayName"] = app_name
@@ -275,31 +281,51 @@ def main():
     parser = argparse.ArgumentParser(description="Provision Apigee Unified Products and Apps")
     parser.add_argument("--org", default=CFG.APIGEE_ORG, help="Apigee Organization name")
     parser.add_argument("--dev", default=CFG.DEMO_ADMIN_EMAIL, help="Developer email")
+    parser.add_argument(
+        "--scope",
+        choices=["all", "ai", "mcp"],
+        default="all",
+        help="Which product family to provision: all (default), ai (AI Gateway only), or mcp (MCP Tools only)",
+    )
+    parser.add_argument(
+        "--skip-monetization",
+        action="store_true",
+        help="Skip Apigee Monetization rate-plan and prepaid wallet setup",
+    )
     args = parser.parse_args()
 
-    print(f"=== Apigee Unified Credential Provisioning ===")
+    print(f"=== Apigee Unified Credential Provisioning (scope: {args.scope}) ===")
     print(f"Organization: {args.org}")
     print(f"Developer:    {args.dev}\n")
 
     token = get_access_token()
 
-    target_products = [
+    ai_product_files = [
         "engineering_and_it.json",
         "analysts_and_knowledge_workers.json",
         "customer_support_and_sales.json",
+    ]
+    mcp_product_files = [
         "enterprise_tools_mcp.json",
         "customer_service_tools_mcp.json",
         "business_insights_tools_mcp.json",
     ]
+    if args.scope == "ai":
+        target_products = ai_product_files
+    elif args.scope == "mcp":
+        target_products = mcp_product_files
+    else:
+        target_products = ai_product_files + mcp_product_files
 
     print("1. Synchronizing API Products...")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     prod_dir = os.path.join(base_dir, "products")
-    
+
+    synced_names = set()
     for pfile in target_products:
         path = os.path.join(prod_dir, pfile)
         if os.path.exists(path):
-            sync_product(args.org, token, path)
+            synced_names.add(sync_product(args.org, token, path))
         else:
             print(f"  [WARN] File not found: {path}")
 
@@ -309,18 +335,24 @@ def main():
         ("unified_sales_app.json", "VITE_SALES_API_KEY"),
         ("unified_loans_app.json", "VITE_LOANS_API_KEY")
     ]
+    allowed_for_apps = synced_names if args.scope != "all" else None
 
     for afile, env_var in target_apps:
         path = os.path.join(app_dir, afile)
         if os.path.exists(path):
-            app_name, key = sync_app(args.org, args.dev, token, path)
-            masked = f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "***"
-            print(f"     => {app_name} provisioned (key: {masked})")
+            app_name, key = sync_app(args.org, args.dev, token, path, allowed_products=allowed_for_apps)
+            if key:
+                masked = f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "***"
+                print(f"     => {app_name} provisioned (key: {masked})")
         else:
             print(f"  [WARN] File not found: {path}")
 
-    # Synchronize Monetization
-    sync_monetization(args.org, args.dev, token)
+    # Synchronize Monetization (only relevant when AI persona products are in scope)
+    env_mint = os.environ.get("DEPLOY_MONETIZATION", "true").strip().lower()
+    if args.scope == "mcp" or args.skip_monetization or env_mint in ("0", "false", "no", "off", "skip"):
+        print("\n3. Skipping Apigee Monetization Configuration (disabled for this run).")
+    else:
+        sync_monetization(args.org, args.dev, token)
 
     # Ensure ui/.env does not store API keys on disk (keys are fetched at runtime via /api/me)
     ui_env_path = os.path.join(os.path.dirname(base_dir), "ui", ".env")

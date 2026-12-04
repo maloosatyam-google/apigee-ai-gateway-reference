@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Stand up the whole demo in YOUR Google Cloud project (provisions Apigee X automatically
-# via Terraform if no Apigee organization is installed yet).
+# Modular deployment orchestrator for the Apigee AI & MCP Tools Gateway Reference.
+# Provisions Apigee X automatically (Terraform or gcloud+REST fallback) ONLY if no
+# Apigee organization is installed yet, and lets you pick exactly which modules to deploy.
 #
-#   cp .env.example .env && $EDITOR .env      # fill in the "Required" block
-#   scripts/bootstrap.sh --check              # read-only: what exists, what is missing
-#   scripts/bootstrap.sh                      # run every step (idempotent, safe to re-run)
-#   scripts/bootstrap.sh proxies products     # run selected steps only
+# Quick start:
+#   cp .env.example .env && $EDITOR .env
+#   scripts/bootstrap.sh --list                       # list profiles & modules
+#   scripts/bootstrap.sh --select                     # interactive component checklist
+#   scripts/bootstrap.sh --check                      # read-only: check selected modules
+#   scripts/bootstrap.sh --dry-run                    # preview resolved execution plan
+#   scripts/bootstrap.sh                              # deploy full stack (or DEPLOY_PROFILE in .env)
 #
-# Steps (in order):
-#   apis            enable the Google APIs the demo uses
-#   apigee          provision Apigee X (PAYG Intermediate + Analytics + PSC HTTPS LB) ONLY if not installed
-#   iam             service accounts + IAM roles (UI management SA, proxy runtime SA)
-#   modelarmor      Model Armor templates used by the AI Gateway (prompt + response)
-#   vectorsearch    Vertex AI Vector Search index + public endpoint for the semantic cache
-#                   (first run takes ~30-60 min; writes the IDs back into .env)
-#   datacollectors  Apigee analytics data collectors (dc_*) used by the proxies
-#   backends        Cloud Run backends: customer-service-api, business-insights-api
-#   kvms            Apigee KVMs: rate card and business-API config
-#   proxies         deploy every proxy in apigee/proxies to APIGEE_ENV_DEV and APIGEE_ENV_PROD
-#   products        API products, developers and apps
-#   ui              build and deploy the UI to Cloud Run (ui/scripts/deploy_prod.sh)
+# Profiles (--profile <name> or DEPLOY_PROFILE in .env):
+#   full          Everything (AI Gateway + Model Armor + Semantic Cache + MCP Tools + UI)
+#   fast          Everything EXCEPT Vertex AI Vector Search (skips ~30-60m index deploy; alias: ai-no-cache)
+#   minimal       Core AI Gateway + rate card + AI products only (no Vector Search, Model Armor, MCP, or UI)
+#   ai-only       Full AI Gateway (Model Armor + Semantic Cache + AI products), no MCP backends/proxies or UI
+#   mcp-only      Cloud Run REST backends + REST proxies + MCP tool products only
+#   headless      Full AI Gateway + MCP Tools backends/proxies/products, without the Cloud Run UI
 #
-# Prerequisites: gcloud (logged in as a project Owner or equivalent), Node 20+, Python 3.10+,
-# plus Terraform >= 1.5 if Apigee X is not yet installed in the project.
+# Granular module selection (combine with any profile):
+#   scripts/bootstrap.sh --skip vectorsearch,ui       # deploy everything except Semantic Cache & UI
+#   scripts/bootstrap.sh --only ai-gateway,ai-products
+#   scripts/bootstrap.sh proxies products             # positional module/alias names also supported
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,32 +31,317 @@ source "${ROOT}/scripts/lib/config.sh"
 export APIGEE_ENV_DEV="${APIGEE_ENV_DEV:-dev}"
 export APIGEE_ENV_PROD="${APIGEE_ENV_PROD:-prod}"
 
+ALL_MODULES=(
+  apis
+  apigee
+  iam
+  modelarmor
+  vectorsearch
+  datacollectors
+  backends
+  kvms
+  ai-gateway
+  mcp-proxies
+  ai-products
+  mcp-products
+  ui
+)
+
+module_desc() {
+  case "$1" in
+    apis)           echo "Enable required Google Cloud APIs" ;;
+    apigee)         echo "Apigee X org, PAYG Intermediate envs & PSC LB (runs only if absent)" ;;
+    iam)            echo "Service accounts (UI + proxy runtime) & IAM roles" ;;
+    modelarmor)     echo "Model Armor prompt & response sanitization templates" ;;
+    vectorsearch)   echo "Vertex AI Vector Search semantic cache (~30-60m first run)" ;;
+    datacollectors) echo "Apigee LLM token & model analytics data collectors (dc_*)" ;;
+    backends)       echo "Cloud Run REST backends (customer-service-api, business-insights-api)" ;;
+    kvms)           echo "Apigee KVMs (ai-model-rates, customer-tools-config)" ;;
+    ai-gateway)     echo "Deploy ai-gateway-v1 proxy bundle (dev & prod)" ;;
+    mcp-proxies)    echo "Deploy customer-service-v1 & business-insights-v1 REST proxies" ;;
+    ai-products)    echo "AI persona products, developer apps & optional monetization" ;;
+    mcp-products)   echo "MCP tool products & persona app bindings" ;;
+    ui)             echo "Cloud Run interactive Demo UI playground" ;;
+  esac
+}
+
+print_catalog() {
+  cat <<'EOF'
+Profiles (--profile <name> or DEPLOY_PROFILE=<name> in .env):
+  full          All modules (AI Gateway, Model Armor, Semantic Cache, MCP Tools, UI)
+  fast          All modules except vectorsearch (skips ~30-60m Vector Search deploy; alias: ai-no-cache)
+  minimal       Core AI Gateway + rate card + AI products only (fastest; no Vector Search, Model Armor, MCP, or UI)
+  ai-only       Full AI Gateway (Model Armor + Semantic Cache + AI products), no MCP tools or UI
+  mcp-only      Cloud Run REST backends + REST proxies + MCP tool products only
+  headless      Full AI Gateway + MCP Tools without the Cloud Run Demo UI
+
+Modules (use with --only <csv>, --skip <csv>, --select, or positional args):
+EOF
+  local m
+  for m in "${ALL_MODULES[@]}"; do
+    printf "  %-16s %s\n" "$m" "$(module_desc "$m")"
+  done
+  cat <<'EOF'
+
+Composite aliases:
+  proxies          ai-gateway + mcp-proxies
+  products         ai-products + mcp-products
+  mcp-tools        backends + mcp-proxies + mcp-products
+  semantic-cache   vectorsearch (alias: cache)
+
+Environment toggles (.env):
+  DEPLOY_PROFILE=full|fast|minimal|ai-only|mcp-only|headless
+  DEPLOY_APIGEE=auto|false          DEPLOY_AI_GATEWAY=true|false
+  DEPLOY_MODEL_ARMOR=true|false     DEPLOY_SEMANTIC_CACHE=true|false
+  DEPLOY_MCP_TOOLS=true|false       DEPLOY_MONETIZATION=true|false
+  DEPLOY_UI=true|false
+EOF
+}
+
+is_false() {
+  local v="${1:-}"
+  v="$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')"
+  case "$v" in 0|false|no|off|skip) return 0 ;; *) return 1 ;; esac
+}
+
 CHECK=false
-STEPS=()
-for a in "$@"; do
-  case "$a" in
+DRY_RUN=false
+INTERACTIVE=false
+PROFILE="${DEPLOY_PROFILE:-full}"
+ONLY_RAW=()
+SKIP_RAW=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
     --check) CHECK=true ;;
+    --dry-run) DRY_RUN=true ;;
+    --select|-i|--interactive) INTERACTIVE=true ;;
+    --list|--list-modules) print_catalog; exit 0 ;;
+    --profile|-p) PROFILE="${2:-}"; shift ;;
+    --profile=*) PROFILE="${1#*=}" ;;
+    --only) IFS=',' read -r -a _items <<<"${2:-}"; ONLY_RAW+=("${_items[@]}"); shift ;;
+    --only=*) IFS=',' read -r -a _items <<<"${1#*=}"; ONLY_RAW+=("${_items[@]}") ;;
+    --skip|--exclude) IFS=',' read -r -a _items <<<"${2:-}"; SKIP_RAW+=("${_items[@]}"); shift ;;
+    --skip=*|--exclude=*) IFS=',' read -r -a _items <<<"${1#*=}"; SKIP_RAW+=("${_items[@]}") ;;
     --gcloud|--no-terraform) export APIGEE_PROVISIONER="gcloud" ;;
     --terraform) export APIGEE_PROVISIONER="terraform" ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
-    *) STEPS+=("$a") ;;
+    --no-monetization) export DEPLOY_MONETIZATION="false" ;;
+    -h|--help) sed -n '2,25p' "$0"; echo; print_catalog; exit 0 ;;
+    -*) echo "Unknown flag: $1 (try --help or --list)" >&2; exit 2 ;;
+    *) IFS=',' read -r -a _items <<<"$1"; ONLY_RAW+=("${_items[@]}") ;;
   esac
+  shift
 done
-ALL_STEPS=(apis apigee iam modelarmor vectorsearch datacollectors backends kvms proxies products ui)
-[ "${#STEPS[@]}" -eq 0 ] && STEPS=("${ALL_STEPS[@]}")
 
-require_config GCP_PROJECT_ID GCP_REGION APIGEE_ORG DEMO_ADMIN_EMAIL
-if [ "$GCP_PROJECT_ID" = "your-gcp-project" ] || [ "$DEMO_ADMIN_EMAIL" = "you@example.com" ]; then
+expand_token() {
+  case "$1" in
+    proxies) echo "ai-gateway mcp-proxies" ;;
+    products) echo "ai-products mcp-products" ;;
+    mcp-tools|mcp) echo "backends mcp-proxies mcp-products" ;;
+    semantic-cache|cache) echo "vectorsearch" ;;
+    armor|model-armor) echo "modelarmor" ;;
+    apis|apigee|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|ai-gateway|mcp-proxies|ai-products|mcp-products|ui)
+      echo "$1" ;;
+    *) echo "Unknown module or alias: '$1' (run '$0 --list' to see valid modules)" >&2; return 1 ;;
+  esac
+}
+
+profile_modules() {
+  case "$1" in
+    full)
+      echo "apis apigee iam modelarmor vectorsearch datacollectors backends kvms ai-gateway mcp-proxies ai-products mcp-products ui" ;;
+    fast|ai-no-cache|no-cache)
+      echo "apis apigee iam modelarmor datacollectors backends kvms ai-gateway mcp-proxies ai-products mcp-products ui" ;;
+    minimal|core)
+      echo "apis apigee iam datacollectors kvms ai-gateway ai-products" ;;
+    ai-only|ai)
+      echo "apis apigee iam modelarmor vectorsearch datacollectors kvms ai-gateway ai-products" ;;
+    mcp-only)
+      echo "apis apigee iam backends kvms mcp-proxies mcp-products" ;;
+    headless|no-ui)
+      echo "apis apigee iam modelarmor vectorsearch datacollectors backends kvms ai-gateway mcp-proxies ai-products mcp-products" ;;
+    *)
+      echo "Unknown profile: '$1' (valid: full, fast, minimal, ai-only, mcp-only, headless)" >&2
+      return 1 ;;
+  esac
+}
+
+# Selected state stored as space-padded string for bash 3.2 compatibility (macOS default /bin/bash).
+SELECTED_SET=" "
+has_mod() { [[ "$SELECTED_SET" == *" $1 "* ]]; }
+add_mod() { has_mod "$1" || SELECTED_SET="${SELECTED_SET}$1 "; }
+del_mod() { SELECTED_SET="${SELECTED_SET// $1 / }"; }
+
+apply_profile() {
+  local p="$1" m
+  SELECTED_SET=" "
+  for m in $(profile_modules "$p"); do add_mod "$m"; done
+}
+
+apply_profile "$PROFILE"
+
+# Apply declarative .env DEPLOY_* toggles when --only was not explicitly passed.
+if [ "${#ONLY_RAW[@]}" -eq 0 ]; then
+  is_false "${DEPLOY_APIGEE:-auto}"         && del_mod apigee
+  if is_false "${DEPLOY_AI_GATEWAY:-true}"; then
+    del_mod modelarmor; del_mod vectorsearch; del_mod datacollectors; del_mod ai-gateway; del_mod ai-products
+  fi
+  is_false "${DEPLOY_MODEL_ARMOR:-true}"    && del_mod modelarmor
+  is_false "${DEPLOY_SEMANTIC_CACHE:-true}" && del_mod vectorsearch
+  if is_false "${DEPLOY_MCP_TOOLS:-true}"; then
+    del_mod backends; del_mod mcp-proxies; del_mod mcp-products
+  fi
+  is_false "${DEPLOY_UI:-true}"             && del_mod ui
+  if ! has_mod ai-gateway && ! has_mod mcp-proxies; then del_mod kvms; fi
+else
+  SELECTED_SET=" "
+  for raw in "${ONLY_RAW[@]}"; do
+    [ -n "$raw" ] || continue
+    for m in $(expand_token "$raw"); do add_mod "$m"; done
+  done
+  # Respect DEPLOY_* filters when generic composite aliases ('proxies' / 'products') were used.
+  for raw in "${ONLY_RAW[@]}"; do
+    if [ "$raw" = "proxies" ]; then
+      is_false "${DEPLOY_AI_GATEWAY:-true}" && del_mod ai-gateway
+      is_false "${DEPLOY_MCP_TOOLS:-true}"  && del_mod mcp-proxies
+    elif [ "$raw" = "products" ]; then
+      is_false "${DEPLOY_AI_GATEWAY:-true}" && del_mod ai-products
+      is_false "${DEPLOY_MCP_TOOLS:-true}"  && del_mod mcp-products
+    fi
+  done
+fi
+
+SKIPPED_EXPLICIT=" "
+for raw in ${SKIP_RAW[@]+"${SKIP_RAW[@]}"}; do
+  [ -n "$raw" ] || continue
+  for m in $(expand_token "$raw"); do
+    del_mod "$m"
+    SKIPPED_EXPLICIT="${SKIPPED_EXPLICIT}${m} "
+  done
+done
+
+run_interactive_picker() {
+  local choice tok idx m
+  while true; do
+    printf '\n\033[1m== Select Components to Deploy (profile: %s) ==\033[0m\n' "$PROFILE"
+    idx=1
+    for m in "${ALL_MODULES[@]}"; do
+      local mark=" "
+      has_mod "$m" && mark="x"
+      printf "  [%2d] [%s] %-15s %s\n" "$idx" "$mark" "$m" "$(module_desc "$m")"
+      idx=$((idx + 1))
+    done
+    echo
+    echo "  Shortcuts: f=full | q=fast (no cache) | m=minimal | a=ai-only | t=mcp-only | h=headless | n=none"
+    printf "  Toggle numbers (e.g. '5 13'), pick shortcut, or press Enter to continue [q! to quit]: "
+    IFS= read -r choice || exit 1
+    choice="${choice#"${choice%%[![:space:]]*}"}"
+    choice="${choice%"${choice##*[![:space:]]}"}"
+    [ -z "$choice" ] && break
+    case "$choice" in
+      q!|quit|exit) echo "Aborted."; exit 0 ;;
+      f|full)     PROFILE="full";     apply_profile full;     continue ;;
+      q|fast)     PROFILE="fast";     apply_profile fast;     continue ;;
+      m|minimal)  PROFILE="minimal";  apply_profile minimal;  continue ;;
+      a|ai-only)  PROFILE="ai-only";  apply_profile ai-only;  continue ;;
+      t|mcp-only) PROFILE="mcp-only"; apply_profile mcp-only; continue ;;
+      h|headless) PROFILE="headless"; apply_profile headless; continue ;;
+      n|none)     SELECTED_SET=" ";   continue ;;
+    esac
+    for tok in ${choice//,/ }; do
+      if [[ "$tok" =~ ^[0-9]+$ ]] && [ "$tok" -ge 1 ] && [ "$tok" -le "${#ALL_MODULES[@]}" ]; then
+        m="${ALL_MODULES[$((tok - 1))]}"
+        if has_mod "$m"; then
+          del_mod "$m"
+          SKIPPED_EXPLICIT="${SKIPPED_EXPLICIT}${m} "
+        else
+          add_mod "$m"
+          SKIPPED_EXPLICIT="${SKIPPED_EXPLICIT// ${m} / }"
+        fi
+      else
+        echo "  Invalid selection: '$tok'"
+      fi
+    done
+  done
+}
+
+if $INTERACTIVE; then
+  run_interactive_picker
+fi
+
+STEPS=()
+for m in "${ALL_MODULES[@]}"; do
+  has_mod "$m" && STEPS+=("$m")
+done
+
+if [ "${#STEPS[@]}" -eq 0 ]; then
+  echo "No modules selected to deploy." >&2
+  exit 0
+fi
+
+# Synchronize bundle policy flags (DEPLOY_MODEL_ARMOR / DEPLOY_SEMANTIC_CACHE) with selected modules:
+# - If a full/profile run omitted vectorsearch or --skip vectorsearch was passed (and VECTOR_SEARCH_*
+#   isn't already configured), disable SCL/SCP policies in the rendered ai-gateway-v1 bundle.
+# - If --only ai-gateway was used for a quick redeploy, preserve existing VECTOR_SEARCH_* if configured.
+if [ -z "${DEPLOY_SEMANTIC_CACHE:-}" ]; then
+  if [[ "$SKIPPED_EXPLICIT" == *" vectorsearch "* ]]; then
+    export DEPLOY_SEMANTIC_CACHE="false"
+  elif ! has_mod vectorsearch && [ "${#ONLY_RAW[@]}" -eq 0 ] && [ -z "${VECTOR_SEARCH_INDEX_ID:-}" ]; then
+    export DEPLOY_SEMANTIC_CACHE="false"
+  elif ! has_mod vectorsearch && [ -z "${VECTOR_SEARCH_INDEX_ID:-}" ]; then
+    export DEPLOY_SEMANTIC_CACHE="false"
+  else
+    export DEPLOY_SEMANTIC_CACHE="true"
+  fi
+fi
+
+if [ -z "${DEPLOY_MODEL_ARMOR:-}" ]; then
+  if [[ "$SKIPPED_EXPLICIT" == *" modelarmor "* ]]; then
+    export DEPLOY_MODEL_ARMOR="false"
+  elif ! has_mod modelarmor && [ "${#ONLY_RAW[@]}" -eq 0 ]; then
+    export DEPLOY_MODEL_ARMOR="false"
+  else
+    export DEPLOY_MODEL_ARMOR="true"
+  fi
+fi
+
+export DEPLOY_MONETIZATION="${DEPLOY_MONETIZATION:-true}"
+
+print_plan() {
+  printf '\n\033[1m== Deployment Plan ==\033[0m\n'
+  echo "  Project:         ${GCP_PROJECT_ID} (${GCP_REGION})"
+  echo "  Apigee Org:      ${APIGEE_ORG} (envs: ${APIGEE_ENV_DEV}, ${APIGEE_ENV_PROD})"
+  echo "  Modules (${#STEPS[@]}):     ${STEPS[*]}"
+  if has_mod ai-gateway; then
+    echo "  AI Gateway cfg:  ModelArmor=${DEPLOY_MODEL_ARMOR}, SemanticCache=${DEPLOY_SEMANTIC_CACHE}, Monetization=${DEPLOY_MONETIZATION}"
+  fi
+}
+
+if $DRY_RUN; then
+  print_plan
+  echo
+  echo "(dry-run — no changes made)"
+  exit 0
+fi
+
+# Only require DEMO_ADMIN_EMAIL when IAM, products, or UI are in scope.
+NEED_VARS=(GCP_PROJECT_ID GCP_REGION APIGEE_ORG)
+if has_mod iam || has_mod ai-products || has_mod mcp-products || has_mod ui; then
+  NEED_VARS+=(DEMO_ADMIN_EMAIL)
+fi
+require_config "${NEED_VARS[@]}"
+if [ "$GCP_PROJECT_ID" = "your-gcp-project" ] || { [[ " ${NEED_VARS[*]} " == *" DEMO_ADMIN_EMAIL "* ]] && [ "${DEMO_ADMIN_EMAIL:-}" = "you@example.com" ]; }; then
   echo "Update GCP_PROJECT_ID and DEMO_ADMIN_EMAIL in ${ROOT}/.env before running bootstrap.sh." >&2
   exit 1
 fi
+
+$CHECK || print_plan
+
 P="$GCP_PROJECT_ID"
 R="$GCP_REGION"
 gc() { gcloud --project "$P" --quiet "$@"; }
 TOKEN="$(gcloud auth print-access-token)"
 refresh_apigee_token() {
-  # Apigee calls: prefer the UI management SA (works where user tokens are restricted by
-  # context-aware access), then ADC, then the user token.
   APIGEE_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="${UI_MGMT_SA}" 2>/dev/null \
     || gcloud auth application-default print-access-token 2>/dev/null || echo "$TOKEN")"
 }
@@ -73,7 +358,6 @@ miss() { printf '  \033[33m•\033[0m %s\n' "$*"; MISSING=$((MISSING + 1)); }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 MISSING=0
 
-# Persist a value into .env (used for IDs that only exist after creation).
 set_env() {
   local key="$1" val="$2" f="${ROOT}/.env"
   touch "$f"
@@ -94,10 +378,17 @@ PY
 # ------------------------------------------------------------------------------------------
 do_apis() {
   step "APIs"
-  local apis=(apigee.googleapis.com apihub.googleapis.com compute.googleapis.com aiplatform.googleapis.com
-    generativelanguage.googleapis.com modelarmor.googleapis.com run.googleapis.com cloudbuild.googleapis.com
-    artifactregistry.googleapis.com iam.googleapis.com iamcredentials.googleapis.com logging.googleapis.com
-    cloudresourcemanager.googleapis.com serviceusage.googleapis.com)
+  local apis=(apigee.googleapis.com apihub.googleapis.com compute.googleapis.com iam.googleapis.com
+    iamcredentials.googleapis.com logging.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com)
+  if has_mod ai-gateway || has_mod vectorsearch || has_mod ai-products; then
+    apis+=(aiplatform.googleapis.com generativelanguage.googleapis.com)
+  fi
+  if has_mod modelarmor || ! is_false "${DEPLOY_MODEL_ARMOR:-true}"; then
+    apis+=(modelarmor.googleapis.com)
+  fi
+  if has_mod backends || has_mod ui; then
+    apis+=(run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com)
+  fi
   local enabled; enabled="$(gc services list --enabled --format='value(config.name)')"
   local todo=()
   for a in "${apis[@]}"; do
@@ -112,8 +403,6 @@ is_placeholder_host() {
 }
 
 discover_existing_apigee_hosts() {
-  # When Apigee was already installed and APIGEE_HOST_PROD/DEV are still unset or example.com,
-  # resolve them from the org's envgroups + attachments and save to .env.
   is_placeholder_host "${APIGEE_HOST_PROD:-}" || return 0
   local groups_json resolved
   groups_json="$(api "${APIGEE}/envgroups" || echo "{}")"
@@ -169,7 +458,7 @@ require_apigee_hosts() {
   discover_existing_apigee_hosts
   if is_placeholder_host "${APIGEE_HOST_PROD:-}"; then
     echo "APIGEE_HOST_PROD is unset or still '${APIGEE_HOST_PROD:-}'." >&2
-    echo "Set APIGEE_HOST_PROD (and APIGEE_HOST_DEV) in ${ROOT}/.env, or run 'scripts/bootstrap.sh apigee' to provision one." >&2
+    echo "Set APIGEE_HOST_PROD (and APIGEE_HOST_DEV) in ${ROOT}/.env, or include the 'apigee' module." >&2
     exit 1
   fi
   if is_placeholder_host "${APIGEE_HOST_DEV:-}"; then
@@ -190,19 +479,18 @@ do_apigee() {
   $CHECK && return
   bash "${ROOT}/scripts/provision_apigee.sh"
   APIGEE_INSTALLED=true
-  # Reload .env so APIGEE_HOST_PROD / APIGEE_HOST_DEV written by provision_apigee.sh take effect immediately.
   unset APIGEE_HOST_PROD APIGEE_HOST_DEV
   # shellcheck source=lib/config.sh
   source "${ROOT}/scripts/lib/config.sh"
   refresh_apigee_token
 }
 
-ensure_sa() { # name display
+ensure_sa() {
   local email="$1@${P}.iam.gserviceaccount.com"
   if gc iam service-accounts describe "$email" >/dev/null 2>&1; then ok "SA $email"
   else miss "SA $email"; $CHECK || gc iam service-accounts create "$1" --display-name "$2" >/dev/null; fi
 }
-grant() { # member role
+grant() {
   if $CHECK; then return; fi
   gc projects add-iam-policy-binding "$P" --member "$1" --role "$2" --condition=None >/dev/null && ok "$2 -> ${1#*:}"
 }
@@ -218,11 +506,9 @@ do_iam() {
            roles/iam.serviceAccountTokenCreator; do
     grant "serviceAccount:${PROXY_SA}" "$r"
   done
-  # Local development impersonates the UI SA (ui/server/deployConfig.js -> UI_MGMT_SA).
   $CHECK || gc iam service-accounts add-iam-policy-binding "$UI_MGMT_SA" \
     --member "user:${DEMO_ADMIN_EMAIL}" --role roles/iam.serviceAccountTokenCreator >/dev/null \
     && ok "user:${DEMO_ADMIN_EMAIL} may impersonate ${UI_MGMT_SA}"
-  # Apigee deploys proxies "as" the runtime SA.
   local agent="service-${GCP_PROJECT_NUMBER}@gcp-sa-apigee.iam.gserviceaccount.com"
   $CHECK || gc iam service-accounts add-iam-policy-binding "$PROXY_SA" \
     --member "serviceAccount:${agent}" --role roles/iam.serviceAccountTokenCreator >/dev/null \
@@ -251,7 +537,9 @@ do_modelarmor() {
 do_vectorsearch() {
   step "Vector Search (semantic cache)"
   if [ -n "${VECTOR_SEARCH_INDEX_ID}" ] && [ -n "${VECTOR_SEARCH_INDEX_ENDPOINT_ID}" ] && [ -n "${VECTOR_SEARCH_ENDPOINT_HOST}" ]; then
-    ok "configured in .env (index ${VECTOR_SEARCH_INDEX_ID}, endpoint ${VECTOR_SEARCH_INDEX_ENDPOINT_ID})"; return
+    ok "configured in .env (index ${VECTOR_SEARCH_INDEX_ID}, endpoint ${VECTOR_SEARCH_INDEX_ENDPOINT_ID})"
+    export DEPLOY_SEMANTIC_CACHE="true"
+    return
   fi
   miss "VECTOR_SEARCH_* not set"
   $CHECK && return
@@ -267,6 +555,7 @@ JSON
     echo "  creating index (several minutes)..."
     gc ai indexes create --region "$R" --display-name semantic-cache-index --metadata-file "$meta" \
       --index-update-method stream-update >/dev/null
+    rm -f "$meta"
     idx="$(gc ai indexes list --region "$R" --filter='displayName=semantic-cache-index' --format='value(name.basename())' | head -1)"
   fi
   ok "index $idx"
@@ -285,6 +574,7 @@ JSON
   set_env VECTOR_SEARCH_INDEX_ID "$idx"
   set_env VECTOR_SEARCH_INDEX_ENDPOINT_ID "$ep"
   set_env VECTOR_SEARCH_ENDPOINT_HOST "$host"
+  export DEPLOY_SEMANTIC_CACHE="true"
   ok "wrote VECTOR_SEARCH_* to .env"
 }
 
@@ -307,7 +597,7 @@ print("\n".join(x["name"] for x in (d.get("dataCollectors",[]) if isinstance(d,d
   done
 }
 
-deploy_source_service() { # name source-dir extra-env invoker...
+deploy_source_service() {
   local name="$1" src="$2" envs="$3"; shift 3
   if gc run services describe "$name" --region "$R" >/dev/null 2>&1; then ok "Cloud Run $name"; $CHECK && return
   else miss "Cloud Run $name"; $CHECK && return; fi
@@ -328,58 +618,102 @@ do_backends() {
 
 do_kvms() {
   step "Apigee KVMs"
-  local env
+  local wanted=()
+  if has_mod ai-gateway || has_mod ai-products || ! has_mod mcp-proxies; then
+    wanted+=(ai-model-rates)
+  fi
+  if has_mod mcp-proxies || has_mod backends; then
+    wanted+=(customer-tools-config)
+  fi
+  local env kvm
   for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
     local have; have="$(api "${APIGEE}/environments/${env}/keyvaluemaps" | tr -d '[]" \n')"
-    for kvm in ai-model-rates customer-tools-config; do
-      if tr ',' '\n' <<<"$have" | grep -qx "$kvm"; then ok "$env/$kvm"; else miss "$env/$kvm"; fi
+    for kvm in "${wanted[@]}"; do
+      if tr ',' '\n' <<<"$have" | grep -qx "$kvm"; then ok "$env/$kvm"
+      else
+        miss "$env/$kvm"
+        if ! $CHECK && [ "$kvm" = "ai-model-rates" ]; then
+          api -X POST "${APIGEE}/environments/${env}/keyvaluemaps" -d '{"name":"ai-model-rates","encrypted":true}' >/dev/null || true
+        fi
+      fi
     done
-    $CHECK && continue
-    bash "${ROOT}/apigee/scripts/sync_rate_card.sh" --org "$APIGEE_ORG" --env "$env"
-  done
-}
-
-do_proxies() {
-  step "Apigee proxies -> ${APIGEE_ENV_DEV}, ${APIGEE_ENV_PROD}"
-  $CHECK || require_apigee_hosts
-  local p
-  for d in "${ROOT}"/apigee/proxies/*/; do
-    p="$(basename "$d")"
-    if $CHECK; then
-      if api "${APIGEE}/environments/${APIGEE_ENV_PROD}/apis/${p}/deployments" | grep -q '"revision"'; then ok "$p"; else miss "$p"; fi
-      continue
+    if ! $CHECK && [[ " ${wanted[*]} " == *" ai-model-rates "* ]]; then
+      APIGEE_TOKEN="$APIGEE_TOKEN" bash "${ROOT}/apigee/scripts/sync_rate_card.sh" --org "$APIGEE_ORG" --env "$env"
     fi
-    case "$p" in
-      customer-service-v1|business-insights-v1) continue ;;   # deployed with their KVM below
-    esac
-    for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
-      bash "${ROOT}/apigee/scripts/deploy_proxy.sh" --env "$env" --proxy "$p" --no-wait
-    done
   done
-  if ! $CHECK; then
-    for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
-      bash "${ROOT}/apigee/scripts/deploy_business_proxies.sh" "$env"
-    done
-  fi
-  echo "  NOTE: the /mcp tools-gateway proxy is created in the Apigee UI (MCP proxy), not from this repo."
-  echo "        See README > Replicate in your environment > MCP gateway."
 }
 
-do_products() {
-  step "API products, developers and apps"
+do_ai_gateway() {
+  step "AI Gateway proxy (ai-gateway-v1 -> ${APIGEE_ENV_DEV}, ${APIGEE_ENV_PROD})"
   if $CHECK; then
-    local n=0
-    if $APIGEE_INSTALLED || bash "${ROOT}/scripts/provision_apigee.sh" --check >/dev/null 2>&1; then
-      n="$(api "${APIGEE}/apiproducts" | python3 -c 'import json,sys
+    if api "${APIGEE}/environments/${APIGEE_ENV_PROD}/apis/ai-gateway-v1/deployments" | grep -q '"revision"'; then ok "ai-gateway-v1"; else miss "ai-gateway-v1"; fi
+    return
+  fi
+  require_apigee_hosts
+  local env
+  for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
+    APIGEE_TOKEN="$APIGEE_TOKEN" bash "${ROOT}/apigee/scripts/deploy_proxy.sh" --org "$APIGEE_ORG" --env "$env" --proxy ai-gateway-v1 --no-wait
+  done
+}
+
+do_mcp_proxies() {
+  step "MCP REST proxies (customer-service-v1, business-insights-v1 -> ${APIGEE_ENV_DEV}, ${APIGEE_ENV_PROD})"
+  if $CHECK; then
+    local p
+    for p in customer-service-v1 business-insights-v1; do
+      if api "${APIGEE}/environments/${APIGEE_ENV_PROD}/apis/${p}/deployments" | grep -q '"revision"'; then ok "$p"; else miss "$p"; fi
+    done
+    return
+  fi
+  require_apigee_hosts
+  local env
+  for env in "$APIGEE_ENV_DEV" "$APIGEE_ENV_PROD"; do
+    bash "${ROOT}/apigee/scripts/deploy_business_proxies.sh" "$env"
+  done
+  echo "  NOTE: the /mcp tools-gateway proxy is created in the Apigee UI (MCP proxy), not from this repo."
+}
+
+PRODUCTS_COMBINED_DONE=false
+do_ai_products() {
+  if has_mod mcp-products; then
+    step "API products, developers and apps (AI + MCP)"
+    PRODUCTS_COMBINED_DONE=true
+    if $CHECK; then
+      check_products_count
+      return
+    fi
+    python3 "${ROOT}/apigee/scripts/provision_unified_credentials.py" --org "$APIGEE_ORG" --dev "$DEMO_ADMIN_EMAIL" --scope all
+    python3 "${ROOT}/apigee/scripts/provision_business_products.py"
+    return
+  fi
+  step "AI Gateway products, developers and apps"
+  if $CHECK; then
+    check_products_count
+    return
+  fi
+  python3 "${ROOT}/apigee/scripts/provision_unified_credentials.py" --org "$APIGEE_ORG" --dev "$DEMO_ADMIN_EMAIL" --scope ai
+}
+
+do_mcp_products() {
+  $PRODUCTS_COMBINED_DONE && return 0
+  step "MCP tool products and app bindings"
+  if $CHECK; then
+    check_products_count
+    return
+  fi
+  python3 "${ROOT}/apigee/scripts/provision_unified_credentials.py" --org "$APIGEE_ORG" --dev "$DEMO_ADMIN_EMAIL" --scope mcp
+  python3 "${ROOT}/apigee/scripts/provision_business_products.py"
+}
+
+check_products_count() {
+  local n=0
+  if $APIGEE_INSTALLED || bash "${ROOT}/scripts/provision_apigee.sh" --check >/dev/null 2>&1; then
+    n="$(api "${APIGEE}/apiproducts" | python3 -c 'import json,sys
 try: d=json.load(sys.stdin)
 except Exception: d={}
 print(len(d.get("apiProduct",[])) if isinstance(d,dict) else 0)')"
-    fi
-    if [ "$n" -gt 0 ]; then ok "$n API products"; else miss "API products"; fi
-    return
   fi
-  python3 "${ROOT}/apigee/scripts/provision_unified_credentials.py" --org "$APIGEE_ORG" --dev "$DEMO_ADMIN_EMAIL"
-  python3 "${ROOT}/apigee/scripts/provision_business_products.py"
+  if [ "$n" -gt 0 ]; then ok "$n API products"; else miss "API products"; fi
 }
 
 do_ui() {
@@ -394,12 +728,24 @@ do_ui() {
 
 for s in "${STEPS[@]}"; do
   case "$s" in
-    apis|apigee|iam|modelarmor|vectorsearch|datacollectors|backends|kvms|proxies|products|ui) "do_$s" ;;
-    *) echo "Unknown step: $s (valid: ${ALL_STEPS[*]})" >&2; exit 2 ;;
+    apis)           do_apis ;;
+    apigee)         do_apigee ;;
+    iam)            do_iam ;;
+    modelarmor)     do_modelarmor ;;
+    vectorsearch)   do_vectorsearch ;;
+    datacollectors) do_datacollectors ;;
+    backends)       do_backends ;;
+    kvms)           do_kvms ;;
+    ai-gateway)     do_ai_gateway ;;
+    mcp-proxies)    do_mcp_proxies ;;
+    ai-products)    do_ai_products ;;
+    mcp-products)   do_mcp_products ;;
+    ui)             do_ui ;;
+    *) echo "Unknown module: $s (run '$0 --list')" >&2; exit 2 ;;
   esac
 done
 
 if $CHECK; then
   echo
-  if [ "$MISSING" -eq 0 ]; then echo "Everything is in place."; else echo "${MISSING} item(s) missing. Run scripts/bootstrap.sh to create them."; fi
+  if [ "$MISSING" -eq 0 ]; then echo "Everything selected is in place."; else echo "${MISSING} item(s) missing across selected modules. Run scripts/bootstrap.sh to create them."; fi
 fi

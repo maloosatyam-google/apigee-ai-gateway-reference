@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   Provisions Apigee X (non-peered PSC + Global External HTTPS Load Balancer, PAYG

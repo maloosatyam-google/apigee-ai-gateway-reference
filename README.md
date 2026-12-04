@@ -29,17 +29,28 @@ automatically falls back to pure `gcloud` + Apigee REST API calls.)
 
 **macOS / Linux (`bash`):**
 ```bash
-cp .env.example .env            # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL (plus hosts if Apigee already exists)
-scripts/install_hooks.sh        # optional: secret scan on every commit and push
-scripts/bootstrap.sh --check    # read-only: shows what exists and what is missing
-scripts/bootstrap.sh            # creates everything (pass --gcloud to skip Terraform)
+cp .env.example .env                        # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL
+scripts/bootstrap.sh --list                 # list all profiles and individual modules
+scripts/bootstrap.sh --select               # interactive checklist: toggle what to deploy
+scripts/bootstrap.sh --check                # read-only: shows what exists across selected modules
+scripts/bootstrap.sh                        # deploy full stack (pass --gcloud to skip Terraform)
+scripts/bootstrap.sh --profile fast         # skip ~30-60m Vector Search semantic cache
+scripts/bootstrap.sh --profile minimal      # core AI Gateway + AI products only (~5 min on existing Apigee)
+scripts/bootstrap.sh --skip vectorsearch,ui # mix & match: skip specific modules
+scripts/bootstrap.sh --only ai-gateway,ai-products
 ```
 
 **Windows (`PowerShell` 5.1+ or `pwsh`):**
 ```powershell
-Copy-Item .env.example .env     # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL in .env
-.\scripts\bootstrap.ps1 -Check  # read-only: shows what exists and what is missing
-.\scripts\bootstrap.ps1         # creates everything (pass -Gcloud to skip Terraform)
+Copy-Item .env.example .env                        # set GCP_PROJECT_ID and DEMO_ADMIN_EMAIL
+.\scripts\bootstrap.ps1 -List                      # list all profiles and individual modules
+.\scripts\bootstrap.ps1 -Select                    # interactive checklist: toggle what to deploy
+.\scripts\bootstrap.ps1 -Check                     # read-only: shows what exists across selected modules
+.\scripts\bootstrap.ps1                            # deploy full stack (pass -Gcloud to skip Terraform)
+.\scripts\bootstrap.ps1 -Profile fast              # skip ~30-60m Vector Search semantic cache
+.\scripts\bootstrap.ps1 -Profile minimal           # core AI Gateway + AI products only
+.\scripts\bootstrap.ps1 -Skip vectorsearch,ui      # mix & match: skip specific modules
+.\scripts\bootstrap.ps1 -Only ai-gateway,ai-products
 ```
 
 <details>
@@ -120,22 +131,34 @@ gcloud compute forwarding-rules create apigee-fwd-rule \
 Then set `APIGEE_HOST_PROD="prod-group.${IP_DASH}.nip.io"` and `APIGEE_HOST_DEV="dev-group.${IP_DASH}.nip.io"` in `.env`.
 </details>
 
-`bootstrap.sh` / `bootstrap.ps1` run these steps in order; pass step names to run only some of them
-(for example `scripts/bootstrap.sh proxies products` or `.\scripts\bootstrap.ps1 -Steps proxies,products`):
+### Modular Profiles & Selectable Components
 
-| Step | Creates |
-| :--- | :--- |
-| `apis` | Enables the Google APIs the demo uses |
-| `apigee` | **Runs only if Apigee X is not installed**: provisions Apigee X (`PAYG`), `dev` + `prod` `INTERMEDIATE` environments with API Analytics, and a PSC Global External HTTPS Load Balancer (`.nip.io`) via Terraform or `gcloud` + REST fallback ([`provision_apigee.sh`](scripts/provision_apigee.sh) / [`provision_apigee.ps1`](scripts/provision_apigee.ps1)) |
-| `iam` | Service accounts and IAM roles (UI management SA, proxy runtime SA) |
-| `modelarmor` | Model Armor templates for prompts and responses |
-| `vectorsearch` | Vector Search index and endpoint for the semantic cache (first run ~30–60 min; writes the IDs into `.env`) |
-| `datacollectors` | Apigee analytics data collectors |
-| `backends` | Cloud Run REST backends: `customer-service-api` and `business-insights-api` |
-| `kvms` | Apigee KVMs: rate card (`ai-model-rates`), business-API config (`customer-tools-config`) |
-| `proxies` | Deploys `ai-gateway-v1`, `customer-service-v1`, and `business-insights-v1` to dev and prod |
-| `products` | API products (3 persona AI products + 3 MCP tool products), developers, apps, and monetization rate plans |
-| `ui` | Builds and deploys the UI playground to Cloud Run |
+Choose a preset with `--profile <name>` (`-Profile <name>` on PowerShell, or `DEPLOY_PROFILE=<name>` in `.env`), toggle interactively with `--select` (`-Select`), or filter with `--only` / `--skip` (and `DEPLOY_*=false` in `.env`). Add `--dry-run` (`-DryRun`) to preview the resolved plan without making changes:
+
+| Profile | Included Modules | When to Use |
+| :--- | :--- | :--- |
+| `full` *(default)* | All 13 modules below | Complete AI Gateway + Semantic Cache + Model Armor + MCP Tools + Demo UI |
+| `fast` *(alias: `ai-no-cache`)* | Everything except `vectorsearch` | Full demo without waiting ~30–60 min for Vertex AI Vector Search (`SCL`/`SCP` disabled automatically in `ai-gateway-v1`) |
+| `minimal` | `apis`, `apigee`, `iam`, `datacollectors`, `kvms`, `ai-gateway`, `ai-products` | Fastest core AI Gateway + routing + token quotas + rate card (~5 min on an existing Apigee org; no Vector Search, Model Armor, MCP backends, or UI) |
+| `ai-only` | `apis`, `apigee`, `iam`, `modelarmor`, `vectorsearch`, `datacollectors`, `kvms`, `ai-gateway`, `ai-products` | AI Gateway with full guardrails & caching, without MCP backends/proxies or UI |
+| `mcp-only` | `apis`, `apigee`, `iam`, `backends`, `kvms`, `mcp-proxies`, `mcp-products` | Cloud Run REST backends, private REST proxies, and MCP API products only |
+| `headless` | All modules except `ui` | Full AI + MCP gateways for SDK / CLI / external agent consumers without the Cloud Run UI |
+
+| Module | Creates | Notes / Aliases |
+| :--- | :--- | :--- |
+| `apis` | Enables required Google Cloud APIs | Trimmed automatically to match selected modules |
+| `apigee` | **Runs only if Apigee X is not installed**: provisions Apigee X (`PAYG`), `dev` + `prod` `INTERMEDIATE` environments with API Analytics, and a PSC Global External HTTPS Load Balancer (`.nip.io`) | `DEPLOY_APIGEE=false` skips |
+| `iam` | Service accounts and IAM roles (UI management SA, proxy runtime SA) | |
+| `modelarmor` | Model Armor templates for prompts and responses | Skipping sets `DEPLOY_MODEL_ARMOR=false` and disables `SUP`/`SMR` in `ai-gateway-v1` |
+| `vectorsearch` | Vector Search index and endpoint for the semantic cache (first run ~30–60 min; writes IDs to `.env`) | Alias: `semantic-cache`. Skipping sets `DEPLOY_SEMANTIC_CACHE=false` and disables `SCL`/`SCP` in `ai-gateway-v1` |
+| `datacollectors` | Apigee analytics data collectors (`dc_*`) | |
+| `backends` | Cloud Run REST backends: `customer-service-api` and `business-insights-api` | Part of `mcp-tools` |
+| `kvms` | Apigee KVMs: `ai-model-rates` and/or `customer-tools-config` | Scoped to selected gateways |
+| `ai-gateway` | Deploys `ai-gateway-v1` to `dev` and `prod` | Part of `proxies` |
+| `mcp-proxies` | Deploys `customer-service-v1` and `business-insights-v1` to `dev` and `prod` | Part of `proxies` and `mcp-tools` |
+| `ai-products` | 3 persona AI products, developer apps, and optional monetization rate plans | Part of `products` (`--no-monetization` skips rate plans/wallets) |
+| `mcp-products` | 3 MCP tool products and persona app bindings | Part of `products` and `mcp-tools` |
+| `ui` | Builds and deploys the UI playground to Cloud Run | `DEPLOY_UI=false` skips |
 
 Then put the UI behind IAP and an HTTPS load balancer:
 [Cloud Run + IAP deployment guide](docs/cloud_run_iap_deployment_guide.md). To run the UI on your
