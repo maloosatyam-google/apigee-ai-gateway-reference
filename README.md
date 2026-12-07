@@ -393,9 +393,10 @@ Expected values on dev: 117/300 (39%) `ok`, 236/300 (78.7%) `near-threshold`, 36
   > enforcement.** Its condition is
   > `ratelimit.<policy>.failed = true and ratelimit.<policy>.exceed.count > 0`; there is no
   > `ratelimit.<policy>.exceeded` variable.
-- **Prepaid provisioning**: [server.js](ui/server.js#L531-L569)
-  sets `billingType: PREPAID` and credits a **$20 USD** starting balance during the
-  `/api/me/onboard` step; see [First-run developer onboarding](#first-run-developer-onboarding).
+- **Prepaid provisioning**: [provision_unified_credentials.py](apigee/scripts/provision_unified_credentials.py)
+  sets `billingType: PREPAID` and credits a **$20 USD** starting balance for the configured demo developer
+  (UI self-service auto-registration via `/api/me/onboard` is commented out by default; see
+  [First-run developer onboarding](#first-run-developer-onboarding)).
 - **Rate plans & attribution**: available through the `/api/monetization/*` endpoints
   (rate plans, subscriptions, attributions, credit, config).
 
@@ -919,11 +920,12 @@ the 24H/7D/30D range, and two sections:
 
 ### First-run developer onboarding
 
-The UI does not create Apigee developers on sign-in. `provisionUserDeveloperAndApp` is
-called from `/api/me` with [`allowCreate: false`](ui/server.js#L743),
+> [!NOTE]
+> **Disabled (commented out) by default:** User auto-registration, app auto-creation, initial wallet top-up, and rate-plan auto-subscription in [server.js](ui/server.js), [vite.config.ts](ui/vite.config.ts), and [App.tsx](ui/src/App.tsx) are commented out so visitors opening the UI are **not** registered as Apigee developers. `/api/me` performs strictly read-only credential lookups (falling back to `DEMO_ADMIN_EMAIL`'s provisioned apps), while `/api/me/onboard` returns `403`. Uncomment those blocks if you want interactive self-service onboarding enabled.
+
+When enabled, `provisionUserDeveloperAndApp` is called from `/api/me` with `allowCreate: false`,
 so when the Management API returns 404 for the signed-in email the server responds with
-[`needsOnboarding: true`](ui/server.js#L355-L360) plus a
-suggested first/last name derived from the identity token, and creates nothing.
+`needsOnboarding: true` plus a suggested first/last name derived from the identity token, and creates nothing.
 
 `App.tsx` then shows
 [DeveloperOnboardingModal.tsx](ui/src/components/DeveloperOnboardingModal.tsx),

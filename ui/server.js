@@ -14,7 +14,7 @@ import { handleDemoReset } from './server/demoReset.js';
 import { DEFAULT_PRODUCTS } from './server/defaultProducts.js';
 import { DEFAULT_MCP_PRODUCTS } from './server/defaultMcpProducts.js';
 import { PERSONA_PRODUCTS, personaTierForApps } from './server/personas.js';
-import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js';
+// import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js'; // Commented out while user auto-registration is disabled
 import {
   handleConsoleProducts,
   handleConsoleProductsReset,
@@ -426,12 +426,13 @@ async function provisionUserDeveloperAndApp(
   const apiKeys = { admin: '', sales_agent: '', loans_agent: '' };
 
   try {
-    // 1. Check/Create Developer
+    // 1. Read-only Developer lookup (auto-registration / onboarding commented out)
     const devUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}`;
     const devRes = await fetch(devUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
+    /* --- User auto-registration / first-run onboarding commented out ---
     if (devRes.status === 404) {
       if (!options.allowCreate) {
         console.log(`[Server] Developer ${email} not found (404). Returning needsOnboarding=true with suggested name: ${firstName} ${lastName}`);
@@ -476,28 +477,41 @@ async function provisionUserDeveloperAndApp(
           body: JSON.stringify(devData),
         });
       } else if (existingFirst) {
-        // The Apigee developer record is the source of truth for the display name.
-        // Users change it via the profile form (explicitFirstName path above).
+        firstName = existingFirst;
+        lastName = existingLast;
+        fullName = existingFirst === existingLast || !existingLast ? existingFirst : `${existingFirst} ${existingLast}`;
+      }
+    }
+    --- End commented-out developer creation --- */
+
+    if (devRes.ok) {
+      const devData = await devRes.json();
+      const existingFirst = devData.firstName || '';
+      const existingLast = devData.lastName || '';
+      if (existingFirst) {
         firstName = existingFirst;
         lastName = existingLast;
         fullName = existingFirst === existingLast || !existingLast ? existingFirst : `${existingFirst} ${existingLast}`;
       }
     }
 
-    // 2. Check/Create Admin App
+    // 2. Read-only Admin App lookup (app auto-creation & product sync commented out)
     const targetAppName = `Unified Admin ${username} App`;
-    const appsUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/apps?expand=true`;
-    const appsRes = await fetch(appsUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const appsList = appsRes.ok ? (await appsRes.json()).app || [] : [];
+    let matchedApp = null;
+    if (devRes.ok) {
+      const appsUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/apps?expand=true`;
+      const appsRes = await fetch(appsUrl, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const appsList = appsRes.ok ? (await appsRes.json()).app || [] : [];
+      matchedApp = appsList.find(
+        (a) =>
+          a.name === targetAppName ||
+          a.name.startsWith(targetAppName)
+      );
+    }
 
-    let matchedApp = appsList.find(
-      (a) =>
-        a.name === targetAppName ||
-        a.name.startsWith(targetAppName)
-    );
-
+    /* --- Auto-create & sync developer Admin app commented out ---
     if (!matchedApp) {
       console.log(`[Server] Creating app ${targetAppName} for ${email}...`);
       const createAppRes = await fetch(
@@ -568,12 +582,17 @@ async function provisionUserDeveloperAndApp(
     if (matchedApp) {
       await syncAdminAppProducts({ org, token, email, app: matchedApp });
     }
+    --- End commented-out Admin app creation & sync --- */
 
     if (matchedApp && matchedApp.credentials) {
       const approvedCred = matchedApp.credentials.find((c) => c.status === 'approved') || matchedApp.credentials[0];
       if (approvedCred && approvedCred.consumerKey) {
         apiKeys.admin = approvedCred.consumerKey;
       }
+    }
+    if (!apiKeys.admin && DEMO_ADMIN_EMAIL) {
+      const fallbackAdminHandle = DEMO_ADMIN_EMAIL.split('@')[0] || 'admin';
+      apiKeys.admin = await fetchPersonaAppKey(org, token, `Unified Admin ${fallbackAdminHandle} App`);
     }
 
     // 3. Fetch global keys for Sales and Loans (owned by PERSONA_APP_DEVELOPER, falling back to DEMO_ADMIN_EMAIL)
@@ -582,6 +601,7 @@ async function provisionUserDeveloperAndApp(
     apiKeys.loans_agent =
       await fetchPersonaAppKey(org, token, 'Unified Loans App');
 
+    /* --- Monetization PREPAID + $20 wallet credit + rate-plan auto-subscriptions commented out ---
     // 4. Monetization PREPAID + Balance Top-up
     const cfgUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/monetizationConfig`;
     const cfgRes = await fetch(cfgUrl, {
@@ -656,6 +676,7 @@ async function provisionUserDeveloperAndApp(
         });
       }
     }
+    --- End commented-out Monetization & subscription auto-provisioning --- */
 
     return { apiKey: apiKeys.admin || '', apiKeys, username, fullName };
   } catch (err) {
@@ -914,16 +935,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 2b. /api/me/onboard & /api/me/profile endpoints (create or update developer with user-validated firstName & lastName)
+  // 2b. /api/me/onboard & /api/me/profile endpoints — auto-registration commented out
   if (
     pathname === '/api/me/onboard' ||
     pathname === '/api/me/onboard/' ||
     pathname === '/api/me/profile' ||
     pathname === '/api/me/profile/'
   ) {
+    res.statusCode = 403;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
-
+    res.end(JSON.stringify({ error: 'User auto-registration is disabled. Provision developers via apigee/scripts/provision_unified_credentials.py.' }));
+    return;
+    /* --- User auto-registration handler commented out ---
     if (req.method !== 'POST' && req.method !== 'PUT') {
       res.statusCode = 405;
       res.end(JSON.stringify({ error: 'Method Not Allowed. Use POST or PUT.' }));
@@ -992,6 +1016,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: err.message }));
     }
     return;
+    --- End commented-out auto-registration handler --- */
   }
 
   // 3. /api/kvm/rates

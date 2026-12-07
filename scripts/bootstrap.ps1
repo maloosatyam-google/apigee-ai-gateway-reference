@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   Modular Windows PowerShell deployment orchestrator for the Apigee AI & MCP Tools Gateway Reference.

@@ -9,7 +9,7 @@ import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { ToolsAnalytics } from './components/ToolsAnalytics';
 import { GatewaySettingsModal } from './components/GatewaySettingsModal';
 import { ArchitectureBlueprintModal } from './components/ArchitectureBlueprintModal';
-import { DeveloperOnboardingModal, DeveloperOnboardingResult } from './components/DeveloperOnboardingModal';
+// import { DeveloperOnboardingModal, DeveloperOnboardingResult } from './components/DeveloperOnboardingModal'; // Commented out while user auto-registration is disabled
 import { GatewaySettings, ChatMessage, GatewayTelemetry, McpTelemetry, UserPersona, AppTab, AppTheme, AVAILABLE_THEMES } from './types';
 import { DEFAULT_SETTINGS, USERS, createSsoUserFromEmail } from './services/defaultSettings';
 import { isSessionExpiredResponse, recoverExpiredSession, markSessionHealthy } from './services/session';
@@ -18,6 +18,7 @@ import { PersonaVoiceContext, voiceForAdminRole, voiceForPersona, speakerForAdmi
 import { APIGEE_BASE_PROD } from './config/deployment.js';
 
 export function App() {
+  /* --- User auto-registration / onboarding modal state commented out ---
   const [onboardingModal, setOnboardingModal] = useState<{
     isOpen: boolean;
     email: string;
@@ -25,6 +26,7 @@ export function App() {
     suggestedLastName: string;
     isEditMode?: boolean;
   } | null>(null);
+  --- End commented-out onboarding modal state --- */
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       return new URLSearchParams(window.location.search).get('settings') === 'open';
@@ -184,6 +186,7 @@ export function App() {
           const provider = data.provider || (idToken ? 'Google Cloud Identity SSO (gcloud)' : 'Google Cloud Identity SSO (IAP)');
           const authUser = createSsoUserFromEmail(email, provider, idToken, fullName);
 
+          /* --- Auto-registration onboarding prompt commented out ---
           if (data.needsOnboarding) {
             setOnboardingModal({
               isOpen: true,
@@ -200,6 +203,7 @@ export function App() {
             }));
             return;
           }
+          --- End commented-out onboarding prompt --- */
 
           const apiKeys = data.apiKeys || {};
 
@@ -484,6 +488,7 @@ export function App() {
           setIsArchitectureOpen(true);
         }}
         onResetChat={handleResetChat}
+        /* --- Profile edit / auto-registration trigger commented out ---
         onEditProfileName={(email, currentFullName) => {
           const parts = (currentFullName || '').split(/\s+/).filter(Boolean);
           const firstName = parts[0] || '';
@@ -496,6 +501,7 @@ export function App() {
             isEditMode: true,
           });
         }}
+        --- End commented-out profile edit trigger --- */
         analyticsControls={{
           viewMode: analyticsViewMode,
           setViewMode: (mode) => {
@@ -703,8 +709,8 @@ export function App() {
         mcpTelemetry={activeMcpTelemetry}
       />
 
-      {/* First-Time Developer Onboarding / Name Validation Modal */}
-      {onboardingModal && (
+      {/* First-Time Developer Onboarding / Name Validation Modal (commented out while user auto-registration is disabled) */}
+      {/* {onboardingModal && (
         <DeveloperOnboardingModal
           isOpen={onboardingModal.isOpen}
           email={onboardingModal.email}
@@ -741,7 +747,7 @@ export function App() {
             }
           }}
         />
-      )}
+      )} */}
     </div>
     </PersonaVoiceContext.Provider>
   );

@@ -16,7 +16,7 @@ import { DEFAULT_PRODUCTS } from './server/defaultProducts.js'
 // @ts-ignore -- plain-JS ESM module shared with server.js (no .d.ts).
 import { DEFAULT_MCP_PRODUCTS } from './server/defaultMcpProducts.js'
 import { PERSONA_PRODUCTS, personaTierForApps } from './server/personas.js'
-import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js'
+// import { ADMIN_APP_PRODUCTS, requiredSubscriptionsFor, syncAdminAppProducts } from './server/personaProvisioning.js' // Commented out while user auto-registration is disabled
 import {
   handleConsoleProducts,
   handleConsoleProductsReset,
@@ -414,12 +414,13 @@ async function provisionUserDeveloperAndApp(
   const apiKeys: Record<string, string> = { admin: '', sales_agent: '', loans_agent: '' };
 
   try {
-    // 1. Check if Developer exists; if not create Developer
+    // 1. Read-only Developer lookup (auto-registration / onboarding commented out)
     const devUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}`;
     const devRes = await fetch(devUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
+    /* --- User auto-registration / first-run onboarding commented out ---
     if (devRes.status === 404) {
       if (!options.allowCreate) {
         console.log(`[Vite Server] Developer ${email} not found (404). Returning needsOnboarding=true with suggested name: ${firstName} ${lastName}`);
@@ -464,28 +465,42 @@ async function provisionUserDeveloperAndApp(
           body: JSON.stringify(devData),
         });
       } else if (existingFirst) {
-        // The Apigee developer record is the source of truth for the display name.
-        // Users change it via the profile form (explicitFirstName path above).
+        firstName = existingFirst;
+        lastName = existingLast;
+        fullName = existingFirst === existingLast || !existingLast ? existingFirst : `${existingFirst} ${existingLast}`;
+      }
+    }
+    --- End commented-out developer creation --- */
+
+    if (devRes.ok) {
+      const devData = await devRes.json();
+      const existingFirst = devData.firstName || '';
+      const existingLast = devData.lastName || '';
+      if (existingFirst) {
         firstName = existingFirst;
         lastName = existingLast;
         fullName = existingFirst === existingLast || !existingLast ? existingFirst : `${existingFirst} ${existingLast}`;
       }
     }
 
-    // 2. Provision/fetch user-specific Admin app (Unified Admin <USERNAME> App)
+    // 2. Read-only user Admin app lookup (app auto-creation & product sync commented out)
     const targetAppName = `Unified Admin ${username} App`;
-    const appsUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/apps?expand=true`;
-    const appsRes = await fetch(appsUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const appsList = appsRes.ok ? (await appsRes.json()).app || [] : [];
+    let matchedApp: any = null;
+    if (devRes.ok) {
+      const appsUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/apps?expand=true`;
+      const appsRes = await fetch(appsUrl, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const appsList = appsRes.ok ? (await appsRes.json()).app || [] : [];
 
-    let matchedApp = appsList.find(
-      (a: any) =>
-        a.name === targetAppName ||
-        a.name.startsWith(targetAppName)
-    );
+      matchedApp = appsList.find(
+        (a: any) =>
+          a.name === targetAppName ||
+          a.name.startsWith(targetAppName)
+      );
+    }
 
+    /* --- Auto-create & sync developer Admin app commented out ---
     if (!matchedApp) {
       console.log(`[Vite Server] Creating app ${targetAppName} for ${email}...`);
       const createAppRes = await fetch(
@@ -558,12 +573,17 @@ async function provisionUserDeveloperAndApp(
     if (matchedApp) {
       await syncAdminAppProducts({ org, token, email, app: matchedApp });
     }
+    --- End commented-out Admin app creation & sync --- */
 
     if (matchedApp && matchedApp.credentials) {
       const approvedCred = matchedApp.credentials.find((c: any) => c.status === 'approved') || matchedApp.credentials[0];
       if (approvedCred && approvedCred.consumerKey) {
         apiKeys.admin = approvedCred.consumerKey;
       }
+    }
+    if (!apiKeys.admin && DEMO_ADMIN_EMAIL) {
+      const fallbackAdminHandle = DEMO_ADMIN_EMAIL.split('@')[0] || 'admin';
+      apiKeys.admin = await fetchPersonaAppKey(org, token, `Unified Admin ${fallbackAdminHandle} App`);
     }
 
     // 3. Fetch existing global keys for Sales and Loans apps (owned by PERSONA_APP_DEVELOPER, falling back to DEMO_ADMIN_EMAIL)
@@ -572,6 +592,7 @@ async function provisionUserDeveloperAndApp(
     apiKeys.loans_agent =
       await fetchPersonaAppKey(org, token, 'Unified Loans App');
 
+    /* --- Monetization PREPAID + $20 wallet credit + rate-plan auto-subscriptions commented out ---
     // 4. Check if developer is a prepaid user; if not register as prepaid, add $20 starting balance
     const cfgUrl = `https://apigee.googleapis.com/v1/organizations/${org}/developers/${encodeURIComponent(email)}/monetizationConfig`;
     const cfgRes = await fetch(cfgUrl, {
@@ -658,6 +679,7 @@ async function provisionUserDeveloperAndApp(
         });
       }
     }
+    --- End commented-out Monetization & subscription auto-provisioning --- */
 
     return { apiKey: apiKeys.admin || '', apiKeys, username, fullName };
   } catch (err: any) {
@@ -695,22 +717,25 @@ export default defineConfig(({ mode }) => {
             res.setHeader('Cache-Control', 'no-store');
             res.end(`window.__RUNTIME_CONFIG__ = ${JSON.stringify(publicRuntimeConfig())};`);
           });
-          const handleOnboardOrProfile = async (req: any, res: any) => {
+          const handleOnboardOrProfile = async (_req: any, res: any) => {
+            res.statusCode = 403;
             res.setHeader('Content-Type', 'application/json');
             res.setHeader('Cache-Control', 'no-store');
-
-            if (req.method !== 'POST' && req.method !== 'PUT') {
+            res.end(JSON.stringify({ error: 'User auto-registration is disabled. Provision developers via apigee/scripts/provision_unified_credentials.py.' }));
+            return;
+            /* --- User auto-registration handler commented out ---
+            if (_req.method !== 'POST' && _req.method !== 'PUT') {
               res.statusCode = 405;
               res.end(JSON.stringify({ error: 'Method Not Allowed. Use POST or PUT.' }));
               return;
             }
 
             let body = '';
-            req.on('data', (chunk: any) => { body += chunk; });
-            req.on('end', async () => {
+            _req.on('data', (chunk: any) => { body += chunk; });
+            _req.on('end', async () => {
               try {
                 const payload = JSON.parse(body || '{}');
-                const incomingHeader = (req.headers['x-goog-authenticated-user-email'] as string) || '';
+                const incomingHeader = (_req.headers['x-goog-authenticated-user-email'] as string) || '';
                 const cleanHeader = incomingHeader.replace(/^accounts\.google\.com:/, '').trim();
                 const email = (cleanHeader || payload.email || '').trim();
                 let firstName = (payload.firstName || '').trim();
@@ -770,6 +795,7 @@ export default defineConfig(({ mode }) => {
                 res.end(JSON.stringify({ error: err.message }));
               }
             });
+            --- End commented-out auto-registration handler --- */
           };
 
           server.middlewares.use('/api/me/onboard', handleOnboardOrProfile);
